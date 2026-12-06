@@ -103,7 +103,8 @@
    - 한 트랜잭션에서 노선·정류장을 `(mode, stdgCd, externalId)`로 찾거나 만들고(**이미 있는 행은 고치지 않는다**),
      경로를 만들고, 구간 교체(`PUT …/legs`)와 같은 규칙으로 구간을 넣는다. 하나라도 실패하면 아무것도 남지 않는다
    - 키는 ODsay 네임스페이스(`ODSAY-P{n}`, `ODSAY`, `ODSAY-SUBWAY`, GTX-A 시드 `GTX-A`/`L09`)만 받는다. 그 밖(예: TAGO
-     `cityCode`)이면 `400`. 새 노선은 `hasRealtimeApi=false`라 실시간 폴링 대상이 아니다
+     `cityCode`)이면 `400`. `GTX-A` 네임스페이스는 시드에 있는 역에만 붙고, 시드에 없는 ID면 만들지 않고 `400`.
+     새 노선은 `hasRealtimeApi=false`라 실시간 폴링 대상이 아니다
    - `signalCrossings`는 만들지 않는다 — 필요하면 구간 편집에서 붙인다
 
 ### 신호 주기 (#78)

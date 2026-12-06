@@ -158,7 +158,12 @@ class PlannedRouteService(
             )
         }
         return cache.getOrPut(Triple(mode, stdgCd, externalId)) {
-            stopRepository.findByModeAndStdgCdAndExternalId(mode, stdgCd, externalId)
+            val existing = stopRepository.findByModeAndStdgCdAndExternalId(mode, stdgCd, externalId)
+            // GTX-A 네임스페이스는 시드가 주인이다. 시드에 없는 역은 변환기가 ODSAY-SUBWAY로 보내므로 여기서 만들지 않는다.
+            if (existing == null && stdgCd == PlannerNamespaces.GTX_A) {
+                throw BadRequestException("$prefix: GTX-A stop $externalId is not in the seed")
+            }
+            existing
                 ?: stopRepository.save(
                     TransitStop(
                         mode = mode,

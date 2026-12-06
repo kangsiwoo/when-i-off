@@ -285,6 +285,21 @@ class RoutePlannerApiIT
         }
 
         @Test
+        fun `a GTX-A stop that is not in the seed is rejected instead of created`() {
+            seedGtxA()
+            dispatcher.responses[ODSAY] = { Fixtures.json("odsay/searchPubTransPathT_gtx_synthetic.json") }
+            val tampered = candidateJson()["candidates"][0].deepCopy<JsonNode>()
+            (tampered["legs"][1]["boardStop"] as ObjectNode).put("externalId", "X999")
+
+            createRoute("시드 밖 GTX 역", tampered)
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("not in the seed")))
+
+            assertEquals(4, count("transit_stops WHERE mode = 'GTX'"))
+            assertEquals(0, count("commute_routes"))
+        }
+
+        @Test
         fun `a leg order the leg rules reject rolls back the lines and stops created before it`() {
             dispatcher.responses[ODSAY] = { Fixtures.json("odsay/searchPubTransPathT_ok.json") }
             val candidate = candidateJson()["candidates"][1]
