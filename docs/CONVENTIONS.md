@@ -2,6 +2,8 @@
 
 이 레포의 모든 변경은 **이슈 → 브랜치 → PR(이슈 번호 명시) → 리뷰 → 머지** 흐름을 따른다.
 이슈 없는 PR, PR 없는 `main` 직접 push는 하지 않는다.
+예외: Dependabot이 올리는 베이스 이미지 갱신 PR(`.github/dependabot.yml`, #102)은 이슈 없이
+CI(`images-ci`)가 통과하면 Squash merge한다.
 
 ## 1. 작업 흐름
 

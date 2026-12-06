@@ -1,0 +1,127 @@
+name: images-ci
+
+# backend·analytics Dockerfile을 실제로 빌드해 본다 (#102). Dockerfile이 BuildKit 기능(RUN --mount)을
+# 쓰므로 buildx로 빌드한다. 레지스트리에 올리지는 않는다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "analytics/**"
+      - "docker-compose.yml"
+      - ".github/workflows/images-ci.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "analytics/**"
+      - "docker-compose.yml"
+      - ".github/workflows/images-ci.yml"
+
+# 빌드만 한다. GITHUB_TOKEN은 체크아웃용 읽기 권한만 준다.
+# (buildx의 gha 캐시는 GITHUB_TOKEN이 아니라 러너의 캐시 토큰을 쓴다.)
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    # 이미지가 실제로 떠서 마이그레이션을 적용하고 health 200을 주는지까지 본다.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: when_i_off
+          POSTGRES_USER: wio
+          POSTGRES_PASSWORD: wio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wio -d when_i_off"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          load: true
+          tags: when-i-off-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Boot and health check
+        run: |
+          # 토큰은 이 실행에서만 쓰는 무작위 값이다. 로그에 남기지 않는다.
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::${token}"
+          docker run -d --name backend --network host \
+            -e WIO_DB_URL=jdbc:postgresql://localhost:5432/when_i_off \
+            -e WIO_DB_USER=wio \
+            -e WIO_DB_PASSWORD=wio \
+            -e WIO_API_TOKEN="${token}" \
+            when-i-off-backend:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/actuator/health; then
+              echo
+              echo "health OK after ${i} tries"
+              exit 0
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' backend)" != "true" ]; then
+              echo "::error::backend container exited"
+              break
+            fi
+            sleep 2
+          done
+          echo "::error::backend did not become healthy"
+          docker logs backend
+          exit 1
+      - name: Image has curl for the compose healthcheck and runs as non-root
+        run: |
+          docker exec backend curl --version > /dev/null
+          test "$(docker exec backend id -un)" = wio
+      - name: Container logs
+        if: always()
+        run: docker logs backend 2>&1 | tail -n 200 || true
+
+  analytics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: analytics
+          load: true
+          tags: when-i-off-analytics:ci
+          cache-from: type=gha,scope=analytics
+          cache-to: type=gha,mode=max,scope=analytics
+      # 배치 CLI라 상주하지 않는다. 의존성이 설치되고 진입점이 뜨는지만 본다.
+      - name: Smoke
+        run: |
+          docker run --rm when-i-off-analytics:ci --help
+          test "$(docker run --rm --entrypoint id when-i-off-analytics:ci -un)" = wio
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 필수 변수가 빠지면 실패하는지, 채우면 통과하는지 둘 다 본다 (#100).
+      # compose 버전에 따라 첫 누락 변수에서 멈추기도 하므로 변수를 하나씩 빼서 확인한다.
+      - name: Validate docker-compose.yml
+        run: |
+          expect_missing() {
+            missing="$1"; shift
+            if env "$@" docker compose config -q 2> err.txt; then
+              echo "::error::compose should fail without ${missing}"
+              exit 1
+            fi
+            cat err.txt
+            grep -q "${missing}" err.txt
+          }
+          expect_missing WIO_DB_PASSWORD WIO_API_TOKEN=ci
+          expect_missing WIO_API_TOKEN WIO_DB_PASSWORD=ci
+          WIO_DB_PASSWORD=ci WIO_API_TOKEN=ci docker compose config -q
+          WIO_DB_PASSWORD=ci WIO_API_TOKEN=ci docker compose --profile batch config -q

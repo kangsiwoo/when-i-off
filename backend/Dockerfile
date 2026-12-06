@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1
 
-# 베이스 이미지는 패치 버전·배포판까지 고정해 같은 커밋이 언제 빌드해도 같은 JDK/OS가 되게 한다.
-# 올릴 때는 두 FROM을 함께 바꾼다.
-FROM eclipse-temurin:21.0.13_9-jdk-noble AS build
+# 베이스 이미지는 태그(패치 버전·배포판)와 digest까지 고정해 같은 커밋이 언제 빌드해도 같은 JDK/OS가
+# 되게 한다. 태그만으로는 같은 태그에 OS 패치가 다시 올라오면 내용이 바뀐다. digest는 멀티 아키텍처
+# 인덱스의 것이라 amd64(CI)와 arm64(Mac) 모두에서 쓸 수 있다.
+# 갱신은 Dependabot(.github/dependabot.yml)이 PR로 올린다. 손으로 올릴 때는 두 FROM을 함께 바꾼다.
+FROM eclipse-temurin:21.0.13_9-jdk-noble@sha256:bc12ebd88ffa6dda0092940e179365b05aef8d813b867f9df5a1f168c9a44feb AS build
 WORKDIR /src
 # gradle.properties(jvmargs·빌드 캐시 설정)가 빠지면 로컬·CI와 다른 설정으로 빌드된다.
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
@@ -12,7 +14,7 @@ COPY src ./src
 # 테스트는 CI와 로컬에서 `./gradlew check`로 돌린다.
 RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar -x test
 
-FROM eclipse-temurin:21.0.13_9-jre-noble
+FROM eclipse-temurin:21.0.13_9-jre-noble@sha256:b4f9d2a0bc273417cf5219b7b832bbf0493ed500b7b57d5001d9f83374659060
 # compose healthcheck가 actuator를 찌르는 데 필요하다 (JRE 이미지에는 curl이 없다).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
