@@ -60,6 +60,11 @@ cd backend
 | `wio.klid.connect-timeout` / `read-timeout` / `max-retries` / `retry-backoff` | | 5s / 20s / 2 / 500ms | KLID 클라이언트 |
 | `wio.tago.daily-limit` / `wio.klid.daily-limit` | `WIO_TAGO_DAILY_LIMIT` / `WIO_KLID_DAILY_LIMIT` | 1000 / 5000 | 오퍼레이션마다의 일 호출 한도. 운영 조회의 사용률 분모일 뿐 호출을 막지 않는다 (아래 "운영 메트릭") |
 | `wio.tago.daily-limit-overrides.<op>` / `wio.klid.daily-limit-overrides.<op>` | | 없음 | 일부 op만 한도가 다를 때 |
+| `wio.kakao.rest-api-key` | `KAKAO_REST_API_KEY` | 빈 문자열 | 카카오 로컬(주소·장소 검색, #105) REST API 키. 비면 `GET /places`만 503 |
+| `wio.kakao.connect-timeout` / `read-timeout` / `max-retries` / `retry-backoff` | | 3s / 5s / 1 / 300ms | 카카오 클라이언트 |
+| `wio.odsay.api-key` | `ODSAY_API_KEY` | 빈 문자열 | ODsay 대중교통 길찾기(경로 후보, #105) **서버** 키. 비면 `GET /route-planner/candidates`만 503. 호출하는 공인 IP를 ODsay 콘솔에 등록해야 한다 |
+| `wio.odsay.connect-timeout` / `read-timeout` / `max-retries` / `retry-backoff` | | 5s / 10s / 1 / 500ms | ODsay 클라이언트 |
+| `wio.kakao.daily-limit` / `wio.odsay.daily-limit` | `WIO_KAKAO_DAILY_LIMIT` / `WIO_ODSAY_DAILY_LIMIT` | 100000 / 30 | 무료 일 한도(카카오는 API마다, ODsay Basic은 30회). 운영 조회의 사용률 분모일 뿐 호출을 막지 않는다 |
 | `logging.structured.format.console` | `WIO_LOG_FORMAT=json` | 텍스트 | `json`이면 ECS JSON 한 줄 로그 (아래 "운영 메트릭") |
 | `wio.polling.enabled` | | `false` | 실시간 폴링 스케줄러 on/off |
 | `wio.polling.interval-ms` | | 60000 | 폴링 간격 |
@@ -247,6 +252,33 @@ curl -sG "$B/ArvlInfoInqireService/getSttnAcctoSpcifyRouteBusArvlPrearngeInfoLis
 curl -sG "$B/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList" --data-urlencode "serviceKey=$K" \
   -d cityCode=31240 -d nodeId=GGB233001282 -d _type=json -d numOfRows=1000
 ```
+
+### 카카오 로컬·ODsay (주소로 경로 만들기, #105) — 아직 실 키로 확인하지 않음
+결정과 ID 네임스페이스는 [ADR 0004](../docs/adr/0004-route-planner-kakao-odsay.md). 지금 fixture는 공개 샘플·문서 예제·합성
+값이다 (ADR 0004 "테스트 fixture 출처").
+
+1. 키 발급
+   - 카카오: [Kakao Developers](https://developers.kakao.com) 앱 → **REST API 키** → `KAKAO_REST_API_KEY`.
+     앱 관리에서 "카카오맵" 사용 설정을 켜야 로컬 API가 열린다(안 켜면 `NotAuthorizedError`로 502).
+     2026-07부터 무료 쿼터는 계정에서 **처음 카카오맵을 켠 앱**에만 있다
+   - ODsay: [ODsay LAB](https://lab.odsay.com) 애플리케이션 등록(Basic, 일 30회) → 서비스 플랫폼 **"서버"** 키 →
+     `ODSAY_API_KEY`. **backend가 나가는 공인 IP를 그 플랫폼에 등록한다**(최대 5개). 등록하지 않았거나 IP가 바뀌면
+     `[ApiKeyAuthFailed]`로 502가 난다. 집 회선처럼 IP가 바뀌는 곳에서 돌리면 다시 등록해야 한다
+2. 키를 출력하지 않고 한 번씩 불러 본다 (ODsay는 일 30회이니 아껴 쓴다)
+
+   ```bash
+   curl -sG "https://dapi.kakao.com/v2/local/search/keyword.json" -H "Authorization: KakaoAK $KAKAO_REST_API_KEY" \
+     --data-urlencode "query=동탄역" -d size=3 | python3 -m json.tool | head -40
+   curl -sG "https://api.odsay.com/v1/api/searchPubTransPathT" --data-urlencode "apiKey=$ODSAY_API_KEY" \
+     -d SX=127.0955 -d SY=37.2003 -d EX=127.1018 -d EY=37.4876 > /tmp/odsay.json; head -c 600 /tmp/odsay.json
+   ```
+3. **fixture를 실 응답으로 바꾼다** (`src/test/resources/fixtures/kakao/`, `fixtures/odsay/`). 특히
+   `odsay/searchPubTransPathT_gtx_synthetic.json`은 지어낸 값이라 동탄→수서 실 응답으로 대체한다. 확인할 것:
+   - GTX-A가 `trafficType` 1 + `subwayCode` 91로 오는지, 역 이름이 시드(`동탄`·`구성`·`성남`·`수서`)와 정규화로 맞는지
+   - 경기 버스의 `busLocalBlID`·`localStationID`가 TAGO `routeId`/`nodeId`의 `GGB` 뒤 값과 같은지(실시간 연결 후속 작업의 근거)
+   - 오류 코드(-98 700m 이내, 3/4/5 정류장 없음)의 실제 HTTP 상태·봉투 모양
+   - 카카오 오류(키 틀림 -401, 쿼터 -10, 카카오맵 미사용 `NotAuthorizedError`)의 실제 상태 코드
+4. 데스크톱 "주소로 경로 만들기"로 실제 경로 하나를 만들고, iOS 앱에서 활성 경로로 보이는지 확인한다
 
 ### KLID(신호등)
 1. 키 인코딩: `.env`에는 포털의 **Decoding**/**Encoding** 키 중 아무거나 넣어도 된다. 클라이언트가

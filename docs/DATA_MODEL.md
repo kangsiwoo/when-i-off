@@ -90,6 +90,20 @@ commute_trip (그 경로로 실제 이동한 하루 1건)
   **멱등하려면 UNIQUE가 걸릴 키가 필요**하다. 그래서 `stdg_cd`에 노선 계열명(`GTX-A`),
   `external_id`에 GTX-A 공식 사이트가 쓰는 코드(노선 `L09`, 역 `X111` 동탄 / `X108` 수서)를
   넣는다. 지자체 코드가 아니라 "이 ID가 유일한 범위"를 가리키는 네임스페이스로 쓰는 것이다
+- **주소로 경로 만들기(#105, ODsay)**가 만드는 노선·정류장도 같은 네임스페이스 방식이다
+  ([ADR 0004](./adr/0004-route-planner-kakao-odsay.md)). 이 행들은 모두 `has_realtime_api=false`이고
+  `transit_line_stops`가 비어 있어 폴링 대상이 아니다. 기존 행과 키가 같으면 그 행을 쓰고 고치지 않는다
+
+  | mode | 대상 | `stdg_cd` | `external_id` |
+  |---|---|---|---|
+  | BUS | 노선 / 정류장 | `ODSAY-P{BIS 제공 지역 코드}` | ODsay `busLocalBlID` / `localStationID` (지역 BIS ID) |
+  | BUS | 지역 ID가 없을 때 | `ODSAY` | ODsay `busID` / `stationID` |
+  | SUBWAY | 노선 / 역 | `ODSAY-SUBWAY` | ODsay `subwayCode` / `stationID` |
+  | GTX | GTX-A 노선·역 | `GTX-A` (위 시드 행에 붙는다) | `L09` / `X108`~`X111` |
+  | GTX | 시드에 없는 GTX-A 역 | `ODSAY-SUBWAY` | ODsay `stationID` |
+
+  버스는 BIS 제공 지역이 키에 들어가서 같은 물리 정류장이 제공 지역마다(서울 버스·경기 버스) 따로 생길 수 있다 —
+  실시간 연결이 제공 지역 단위라 의도한 것이다
 - 신호등(`traffic_signals`): KLID 기준 그대로. `stdg_cd`는 **법정동 시도코드 10자리**
   (예: 서울 `1100000000`, 화성 `4159000000`), `crsrd_id`는 `crsrd_map_info.crsrdId`
 
