@@ -10,9 +10,14 @@ export function RouteListPage() {
     <section>
       <div className="page-head">
         <h1>출퇴근 경로</h1>
-        <Link to="/routes/new" className="button-link">
-          + 새 경로
-        </Link>
+        <div className="page-actions">
+          <Link to="/routes/plan" className="button-link secondary">
+            주소로 경로 만들기
+          </Link>
+          <Link to="/routes/new" className="button-link">
+            + 새 경로
+          </Link>
+        </div>
       </div>
       {isPending ? (
         <Loading />

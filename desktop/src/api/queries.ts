@@ -10,6 +10,7 @@ import {
   unwrap,
   type CommuteRouteDetail,
   type CreateCommuteRouteRequest,
+  type CreatePlannedRouteRequest,
   type RouteLegRequest,
   type SignalCrossingRequest,
   type TrafficSignalCycleRequest,
@@ -395,5 +396,68 @@ export function useOpsStatus() {
     queryFn: async ({ signal }) =>
       unwrap(await api.GET("/api/v1/admin/ops/external-apis", { signal })),
     refetchInterval: OPS_REFRESH_MS,
+  });
+}
+
+// --- 주소로 경로 만들기 (#105) ---
+
+/**
+ * 주소·장소 검색 (`GET /places`, 카카오 로컬). `query`는 부르는 쪽이 디바운스한 값이다. 같은 검색어는 5분 동안
+ * 다시 부르지 않는다. 키가 없으면(503) 다시 시도하지 않는다(기본 재시도 규칙은 5xx를 한 번 더 부른다).
+ */
+export function usePlaceSearch(query: string) {
+  const api = useApi();
+  const q = query.trim();
+  return useQuery({
+    queryKey: ["places", q],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET("/api/v1/places", { params: { query: { query: q } }, signal })),
+    enabled: q !== "",
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+export interface CandidateQuery {
+  originLat: number;
+  originLng: number;
+  destinationLat: number;
+  destinationLng: number;
+}
+
+/**
+ * 경로 후보 (`GET /route-planner/candidates`, ODsay). ODsay Basic은 **일 30회**라 버튼을 눌러 `q`가 정해질 때만
+ * 부르고, 같은 출발·도착은 다시 부르지 않으며, 실패해도 자동으로 다시 부르지 않는다.
+ */
+export function useRouteCandidates(q: CandidateQuery | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["route-planner", "candidates", q],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET("/api/v1/route-planner/candidates", { params: { query: q! }, signal })),
+    enabled: q != null,
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** 고른 후보로 경로·노선·정류장·구간을 한 번에 만든다. 응답(경로 상세)을 상세 캐시에 넣는다. */
+export function useCreatePlannedRoute() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CreatePlannedRouteRequest) =>
+      unwrap(await api.POST("/api/v1/route-planner/routes", { body })),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(["commute-routes", detail.route.id], detail);
+      // 새 노선·정류장이 생겼을 수 있다 (노선 검색·근처 정류장 캐시).
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["commute-routes"], exact: true }),
+        queryClient.invalidateQueries({ queryKey: ["transit-lines"] }),
+        queryClient.invalidateQueries({ queryKey: ["transit-stops"] }),
+      ]);
+    },
   });
 }

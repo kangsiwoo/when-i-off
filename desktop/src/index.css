@@ -2457,3 +2457,116 @@ tr.low-sample td:not(:last-child) {
 .button-link {
   word-spacing: -0.3em;
 }
+
+/* ── 주소로 경로 만들기 (#105) ──────────────────────────────── */
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.button-link.secondary {
+  background: transparent;
+  border-color: var(--rule-strong);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.button-link.secondary:hover {
+  background: var(--paper-2);
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+
+.route-plan .place-search,
+.route-plan .plan-find,
+.route-plan .route-candidates {
+  flex-basis: 100%;
+}
+
+.place-search .field input {
+  width: min(100%, 32rem);
+}
+
+.place-chosen {
+  margin: var(--space-1) 0 0;
+}
+
+.plan-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.route-candidates fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.route-candidates legend {
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+  margin-bottom: var(--space-2);
+}
+
+.candidate-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.card.candidate-card {
+  padding: var(--space-3) var(--space-4);
+}
+
+.candidate-card:has(input:checked) {
+  border-color: var(--ink);
+}
+
+.candidate-card label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.candidate-summary {
+  font-weight: 600;
+}
+
+.candidate-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: var(--space-2) 0 0;
+}
+
+.candidate-facts div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.candidate-facts dt {
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+}
+
+.candidate-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.candidate-legs {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  color: var(--ink-2);
+}
+
+.odsay-credit {
+  margin-top: var(--space-2);
+  font-style: italic;
+}

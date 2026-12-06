@@ -161,7 +161,8 @@ trip 상세는 위에 큰 승차권을 두고 그 아래는 예전 그대로(타
   타일은 CSS `filter`로 채도를 뺀다(다크는 반전) — 노선색 선이 보이게. 선 색은 `MapView`가 붙인 `.map-line-*` 클래스를 CSS가 토큰으로
   칠한다: 대중교통은 노선색 굵은 실선(`src/map/lineTone.ts`: GTX → `--gtx-a`, 버스 → `--bus-red`, 이름이 수인분당/2호선이면 그 색,
   모르는 지하철은 잉크), 도보는 점선, GPS는 잉크. 마커는 이미지 대신 소개 페이지 노선도의 역 점 모양 CSS 핀(`.map-pin-*`)
-- `/routes/new`: 이름·방향을 넣고 지도를 눌러 출발(집)·도착을 찍는다(마커는 끌어서 옮김). `POST /commute-routes` 후 구간 편집으로 간다
+- `/routes/new`: 이름·방향을 넣고 지도를 눌러 출발(집)·도착을 찍는다(마커는 끌어서 옮김). `POST /commute-routes` 후 구간 편집으로 간다.
+  주소로 찾아 구간까지 한 번에 만들려면 `/routes/plan` (아래 "주소로 경로 만들기")
 - `/routes/:id/edit` (경로 탭 "구간 편집"): 구간 카드 목록 + 지도. `PUT /commute-routes/{id}/legs`로 **전체 교체**하고
   저장된 구간은 `id`를 붙여 보낸다(재정렬해도 실측 기록·crossing 유지, API.md "구간 교체의 의미"). 구간이 없는 경로는
   출발 → 도착 도보 한 구간으로 시작한다
@@ -179,6 +180,22 @@ trip 상세는 위에 큰 승차권을 두고 그 아래는 예전 그대로(타
 - trip 상세 "GPS 트랙": `GET /commute-trips/{id}/gps-traces`를 시각순 폴리라인으로 그리고 시작/끝, 경로의 승하차 정류장(그 trip의
   정류장 도착·하차 시각)을 마커로 단다
 - 화면 테스트는 `src/test/setup.ts`에서 `MapView`를 `src/test/MockMap.tsx`(마커·선 목록 + 클릭/끌기 버튼)로 바꾼다
+
+## 주소로 경로 만들기 (#105)
+
+- `/routes/plan` (경로 목록 위 "주소로 경로 만들기", `/routes/new`에도 링크): 이름·방향·목표 도착 시각을 넣고 출발·도착을
+  **주소나 장소 이름**으로 고른 뒤 "경로 찾기" → 대중교통 후보 카드(소요·도보·환승·요금, 요약, 대중교통 구간마다 노선·승하차
+  정류장·정거장 수·차내 시간) 중 하나를 골라 "이 경로로 만들기". `POST /route-planner/routes`로 경로·노선·정류장·구간이
+  한 번에 만들어지고 경로 상세로 간다. 신호등 crossing은 만들지 않는다 — 필요하면 구간 편집에서 붙인다
+- 주소 입력(`pages/PlaceSearchInput.tsx`, 재사용 가능): 입력을 300ms 멈추면 `GET /places`(카카오 로컬)를 부른다. 고르면
+  이름·주소·좌표가 보이고, 다시 입력하면 고른 장소와 받은 후보가 지워진다
+- 후보 검색은 **ODsay 무료 한도(하루 30회)**를 쓴다. 그래서 `useRouteCandidates`는 버튼을 눌러 출발·도착이 정해질 때만
+  부르고, 같은 출발·도착은 다시 부르지 않으며(`staleTime: Infinity`), 실패해도 자동으로 다시 부르지 않는다(`retry: false`,
+  포커스·재연결 재조회 없음). 실패한 뒤 같은 버튼을 누르면 그때 다시 부른다
+- 오류 문장(`src/planner/planner.ts`): 503이면 서버에 어떤 키(`KAKAO_REST_API_KEY`/`ODSAY_API_KEY`)가 없는지, 422(700m 이내·근처
+  정류장 없음·도시 간 이동)와 502는 서버 `detail`을 그대로 보여 준다
+- 후보 아래에 ODsay 이용 약관이 요구하는 "powered by www.ODsay.com"을 단다. 서버가 뺀 후보 수(`excludedCount`)도 알린다
+- 이렇게 만든 버스·지하철 구간은 아직 실시간 도착과 연결되지 않는다 ([ADR 0004](../docs/adr/0004-route-planner-kakao-odsay.md))
 
 ## 경로별 기본 목표 도착 시각 (#68)
 
@@ -214,7 +231,7 @@ trip 상세는 위에 큰 승차권을 두고 그 아래는 예전 그대로(타
   새로 고침이 실패하면 받아 둔 값을 그대로 두고 위에 알린다
 - 위: 폴링(켜짐/꺼짐, 창과 지금 창 안인지, 마지막 사이클 시각·결과·일부 실패 코드)과 보관 정리(켜짐/꺼짐, dry-run, cron,
   다음 실행, 마지막 실행의 테이블별 행 수) 카드
-- 아래: 소스(TAGO/KLID)마다 op별 표 — 오늘(KST)·최근 1시간의 호출 수, 실패율(+ 결과별 실패 내역), p50/p95, 일 한도 사용률 막대.
+- 아래: 소스(TAGO/KLID/카카오/ODsay)마다 op별 표 — 오늘(KST)·최근 1시간의 호출 수, 실패율(+ 결과별 실패 내역), p50/p95, 일 한도 사용률 막대.
   단위는 HTTP 시도(재시도 포함)
 - 강조 규칙(`src/ops/ops.ts`): 오늘이나 최근 1시간 실패율이 20% 이상이면 행 배경 + "실패율 높음". 한도 막대는 70% 이상
   주황 "한도 70%+", 90% 이상 빨강 "한도 90%+"(ADR 0002의 재검토 기준과 같은 70%). 상태 색은 토큰(`--ok` `--warn` `--bad`)이고 언제나
@@ -232,9 +249,11 @@ src/
               RouteCreatePage, RouteEditPage(+ LegCards, SignalCrossingsEditor), TripGpsMap,
               RouteSettingsForm(+ TargetFields),
               RouteCalibrationPage(+ RouteTabs), RouteRecommendationsPage(+ RecommendationCharts lazy, EvaluationSummary),
-              SchedulesPage(+ ScheduleUpload, NextDeparturesChecker), LinePicker(노선 검색, 공용), OpsPage(운영)
+              SchedulesPage(+ ScheduleUpload, NextDeparturesChecker), LinePicker(노선 검색, 공용), OpsPage(운영),
+              RoutePlanPage(주소로 경로 만들기) + PlaceSearchInput(주소·장소 검색, 공용)
   calibration/ chain.ts(보정값 조회 순서·기본값 — analytics lookup.py를 옮김) — 화면 없는 순수 로직
   recommendations/ history.ts(추천 vs 실제: 차이·지각·차트 계열·축·버전 색), evaluations.ts(버전별 성과 tile) — 화면 없는 순수 로직
+  planner/    planner.ts(후보 카드 문구·검색 오류 문장), useDebouncedValue.ts — 주소로 경로 만들기
   legs/       legRules.ts(구간 초안 ↔ PUT 본문, 서버와 같은 검증, crossing 코드) — 화면 없는 순수 로직
   map/        MapView.tsx(leaflet, lazy 청크), LazyMap.tsx, geo.ts(대권거리·범위), overlay.ts(경로·GPS 마커/선),
               lineTone.ts(노선 → 노선색 토큰)

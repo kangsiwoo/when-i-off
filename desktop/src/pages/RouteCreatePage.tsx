@@ -81,6 +81,10 @@ export function RouteCreatePage() {
         <Link to="/">← 경로 목록</Link>
       </p>
       <h1>새 경로</h1>
+      <p className="muted small">
+        출발·도착을 주소로 넣고 대중교통 경로를 골라 구간까지 한 번에 만들려면{" "}
+        <Link to="/routes/plan">주소로 경로 만들기</Link>
+      </p>
       <form className="card form" onSubmit={submit} aria-label="새 경로">
         <div className="field">
           <label htmlFor="route-name">이름</label>

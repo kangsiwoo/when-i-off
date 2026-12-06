@@ -50,6 +50,11 @@ export type ExternalOp = components["schemas"]["ExternalOpResponse"];
 export type CallWindow = components["schemas"]["CallWindowResponse"];
 export type PollingStatus = components["schemas"]["PollingStatusResponse"];
 export type RetentionStatus = components["schemas"]["RetentionStatusResponse"];
+export type Place = components["schemas"]["PlaceResponse"];
+export type RouteCandidates = components["schemas"]["RouteCandidatesResponse"];
+export type RouteCandidate = components["schemas"]["RouteCandidateResponse"];
+export type RouteLegDraft = components["schemas"]["RouteLegDraft"];
+export type CreatePlannedRouteRequest = components["schemas"]["CreatePlannedRouteRequest"];
 
 export interface ApiClientOptions {
   /** 기본은 같은 출처. 개발/미리보기 서버가 /api를 backend로 넘긴다 (vite.config.ts). */
