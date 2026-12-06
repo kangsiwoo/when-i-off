@@ -22,4 +22,10 @@ interface TransitStopRepository : JpaRepository<TransitStop, Long> {
         mode: TransitMode,
         stdgCd: String,
     ): List<TransitStop>
+
+    fun findByModeAndStdgCdAndExternalId(
+        mode: TransitMode,
+        stdgCd: String,
+        externalId: String,
+    ): TransitStop?
 }

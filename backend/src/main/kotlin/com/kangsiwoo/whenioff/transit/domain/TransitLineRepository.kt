@@ -37,4 +37,10 @@ interface TransitLineRepository : JpaRepository<TransitLine, Long> {
         mode: TransitMode,
         stdgCd: String,
     ): List<TransitLine>
+
+    fun findByModeAndStdgCdAndExternalId(
+        mode: TransitMode,
+        stdgCd: String,
+        externalId: String,
+    ): TransitLine?
 }

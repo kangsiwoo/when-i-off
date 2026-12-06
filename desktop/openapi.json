@@ -398,6 +398,65 @@
         ],
         "type": "object"
       },
+      "CreatePlannedRouteRequest": {
+        "properties": {
+          "candidate": {
+            "$ref": "#/components/schemas/PlannedCandidateRequest"
+          },
+          "defaultTargetArrivalTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "defaultTargetDayTypes": {
+            "items": {
+              "enum": [
+                "WEEKDAY",
+                "SATURDAY",
+                "SUNDAY_HOLIDAY"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2147483647,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
+          },
+          "destination": {
+            "$ref": "#/components/schemas/LatLngRequest"
+          },
+          "direction": {
+            "enum": [
+              "TO_WORK",
+              "TO_HOME"
+            ],
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/LatLngRequest"
+          }
+        },
+        "required": [
+          "candidate",
+          "destination",
+          "direction",
+          "isActive",
+          "name",
+          "origin"
+        ],
+        "type": "object"
+      },
       "CreateTrafficSignalRequest": {
         "properties": {
           "crsrdId": {
@@ -752,6 +811,27 @@
         ],
         "type": "object"
       },
+      "LatLngRequest": {
+        "properties": {
+          "lat": {
+            "format": "double",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "type": "number"
+          },
+          "lng": {
+            "format": "double",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
       "LegCalibrationResponse": {
         "properties": {
           "alightStopId": {
@@ -948,6 +1028,69 @@
           "ioError",
           "success",
           "timeout"
+        ],
+        "type": "object"
+      },
+      "PlaceResponse": {
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "ADDRESS",
+              "PLACE"
+            ],
+            "type": "string"
+          },
+          "lat": {
+            "format": "double",
+            "type": "number"
+          },
+          "lng": {
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roadAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "lat",
+          "lng",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PlannedCandidateRequest": {
+        "properties": {
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/RouteLegDraft"
+            },
+            "maxItems": 30,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "legs"
         ],
         "type": "object"
       },
@@ -1490,6 +1633,194 @@
         ],
         "type": "object"
       },
+      "RouteCandidateResponse": {
+        "properties": {
+          "fare": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "index": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/RouteLegDraft"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "totalTimeSec": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalWalkM": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "transfers": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "legs",
+          "summary",
+          "totalTimeSec",
+          "transfers"
+        ],
+        "type": "object"
+      },
+      "RouteCandidatesResponse": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RouteCandidateResponse"
+            },
+            "type": "array"
+          },
+          "excludedCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidates",
+          "excludedCount"
+        ],
+        "type": "object"
+      },
+      "RouteLegDraft": {
+        "properties": {
+          "alightStop": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransitStopDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alternativeLineNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "boardStop": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransitStopDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endLat": {
+            "format": "double",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "endLng": {
+            "format": "double",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "legType": {
+            "enum": [
+              "WALK",
+              "TRANSIT"
+            ],
+            "type": "string"
+          },
+          "line": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransitLineDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "enum": [
+              "BUS",
+              "SUBWAY",
+              "GTX"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plannedDistanceM": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "plannedTravelSec": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "startLat": {
+            "format": "double",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "startLng": {
+            "format": "double",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stationCount": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "legType"
+        ],
+        "type": "object"
+      },
       "RouteLegRequest": {
         "properties": {
           "alightStopId": {
@@ -1972,6 +2303,39 @@
         ],
         "type": "object"
       },
+      "TransitLineDraft": {
+        "properties": {
+          "agency": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "externalId": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "stdgCd": {
+            "maxLength": 32,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "externalId",
+          "name",
+          "stdgCd"
+        ],
+        "type": "object"
+      },
       "TransitLineResponse": {
         "properties": {
           "agency": {
@@ -2021,6 +2385,45 @@
           "id",
           "mode",
           "name"
+        ],
+        "type": "object"
+      },
+      "TransitStopDraft": {
+        "properties": {
+          "externalId": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
+          "lat": {
+            "format": "double",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "type": "number"
+          },
+          "lng": {
+            "format": "double",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "stdgCd": {
+            "maxLength": 32,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "externalId",
+          "lat",
+          "lng",
+          "name",
+          "stdgCd"
         ],
         "type": "object"
       },
@@ -3126,6 +3529,39 @@
         ]
       }
     },
+    "/api/v1/places": {
+      "get": {
+        "operationId": "searchPlaces",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "place-controller"
+        ]
+      }
+    },
     "/api/v1/route-legs/{id}/signal-crossings": {
       "put": {
         "operationId": "replaceSignalCrossings",
@@ -3164,6 +3600,94 @@
         },
         "tags": [
           "route-leg-controller"
+        ]
+      }
+    },
+    "/api/v1/route-planner/candidates": {
+      "get": {
+        "operationId": "routeCandidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "originLat",
+            "required": true,
+            "schema": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "originLng",
+            "required": true,
+            "schema": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destinationLat",
+            "required": true,
+            "schema": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destinationLng",
+            "required": true,
+            "schema": {
+              "format": "double",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteCandidatesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "route-planner-controller"
+        ]
+      }
+    },
+    "/api/v1/route-planner/routes": {
+      "post": {
+        "operationId": "createPlannedRoute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlannedRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommuteRouteDetailResponse"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "tags": [
+          "route-planner-controller"
         ]
       }
     },
