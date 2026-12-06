@@ -4,7 +4,7 @@
 # (analytics/cron.example).
 # 베이스 이미지는 태그와 digest까지 고정한다(backend/Dockerfile과 같은 이유). 갱신은 Dependabot이 PR로
 # 올린다. uv도 COPY --from에 바로 쓰지 않고 FROM 단계로 둬서 Dependabot이 FROM 줄로 찾게 한다.
-FROM ghcr.io/astral-sh/uv:0.8.24@sha256:1d31be550ff927957472b2a491dc3de1ea9b5c2d319a9cea5b6a48021e2990a6 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
 FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 COPY --from=uv /uv /usr/local/bin/uv
