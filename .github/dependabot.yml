@@ -1,0 +1,39 @@
+# 베이스 이미지 digest 갱신 (#102). Dockerfile의 FROM은 태그@digest로 고정돼 있어서, 이 설정이 없으면
+# OS 보안 패치가 들어간 새 digest를 받지 못한다. PR이 오면 images-ci가 빌드·기동을 확인한다.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    labels: [phase-6, infra, chore, backend]
+    commit-message:
+      prefix: chore(backend)
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # JDK 메이저 버전은 사람이 정한다 (빌드 도구·Kotlin 호환 확인 필요).
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: /analytics
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    labels: [phase-6, infra, chore, analytics]
+    commit-message:
+      prefix: chore(analytics)
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # Python 버전은 pyproject.toml(requires-python)·uv.lock과 함께 사람이 올린다.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
