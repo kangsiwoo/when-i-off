@@ -109,14 +109,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # 필수 변수가 빠지면 실패하는지, 채우면 통과하는지 둘 다 본다 (#100).
+      # compose 버전에 따라 첫 누락 변수에서 멈추기도 하므로 변수를 하나씩 빼서 확인한다.
       - name: Validate docker-compose.yml
         run: |
-          if docker compose config -q 2> err.txt; then
-            echo "::error::compose should fail without WIO_DB_PASSWORD / WIO_API_TOKEN"
-            exit 1
-          fi
-          cat err.txt
-          grep -q WIO_DB_PASSWORD err.txt
-          grep -q WIO_API_TOKEN err.txt
+          expect_missing() {
+            missing="$1"; shift
+            if env "$@" docker compose config -q 2> err.txt; then
+              echo "::error::compose should fail without ${missing}"
+              exit 1
+            fi
+            cat err.txt
+            grep -q "${missing}" err.txt
+          }
+          expect_missing WIO_DB_PASSWORD WIO_API_TOKEN=ci
+          expect_missing WIO_API_TOKEN WIO_DB_PASSWORD=ci
           WIO_DB_PASSWORD=ci WIO_API_TOKEN=ci docker compose config -q
           WIO_DB_PASSWORD=ci WIO_API_TOKEN=ci docker compose --profile batch config -q
