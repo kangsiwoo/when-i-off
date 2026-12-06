@@ -1,0 +1,619 @@
+{
+  "result": {
+    "searchType": 0,
+    "outTrafficCheck": 0,
+    "busCount": 0,
+    "subwayCount": 4,
+    "subwayBusCount": 1,
+    "pointDistance": 32800,
+    "startRadius": 700,
+    "endRadius": 700,
+    "path": [
+      {
+        "pathType": 1,
+        "info": {
+          "trafficDistance": 39600,
+          "totalWalk": 820,
+          "totalTime": 50,
+          "payment": 4450,
+          "busTransitCount": 0,
+          "subwayTransitCount": 2,
+          "mapObj": "91:2:9104:9101@3:2:349:340",
+          "firstStartStation": "동탄",
+          "lastEndStation": "교대",
+          "totalStationCount": 10,
+          "busStationCount": 0,
+          "subwayStationCount": 10,
+          "totalDistance": 40420,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 23
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 650,
+            "sectionTime": 10
+          },
+          {
+            "trafficType": 1,
+            "distance": 32000,
+            "sectionTime": 20,
+            "stationCount": 3,
+            "lane": [
+              {
+                "name": "GTX-A",
+                "subwayCode": 91,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 17,
+            "startName": "동탄",
+            "startX": 127.0955,
+            "startY": 37.2003,
+            "endName": "수서",
+            "endX": 127.1018,
+            "endY": 37.4876,
+            "way": "수서",
+            "wayCode": 1,
+            "door": "null",
+            "startID": 9104,
+            "endID": 9101,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 9104,
+                  "stationName": "동탄",
+                  "x": "127.0955",
+                  "y": "37.2003"
+                },
+                {
+                  "index": 1,
+                  "stationID": 9103,
+                  "stationName": "구성",
+                  "x": "127.1079",
+                  "y": "37.3161"
+                },
+                {
+                  "index": 2,
+                  "stationID": 9102,
+                  "stationName": "성남",
+                  "x": "127.1195",
+                  "y": "37.3947"
+                },
+                {
+                  "index": 3,
+                  "stationID": 9101,
+                  "stationName": "수서",
+                  "x": "127.1018",
+                  "y": "37.4876"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 0,
+            "sectionTime": 0
+          },
+          {
+            "trafficType": 1,
+            "distance": 7600,
+            "sectionTime": 14,
+            "stationCount": 7,
+            "lane": [
+              {
+                "name": "수도권 3호선",
+                "subwayCode": 3,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 6,
+            "startName": "수서",
+            "startX": 127.1013,
+            "startY": 37.4873,
+            "endName": "교대",
+            "endX": 127.013818,
+            "endY": 37.493024,
+            "way": "교대",
+            "wayCode": 2,
+            "door": "6-2",
+            "startID": 349,
+            "endID": 340,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 349,
+                  "stationName": "수서",
+                  "x": "127.1013",
+                  "y": "37.4873"
+                },
+                {
+                  "index": 7,
+                  "stationID": 340,
+                  "stationName": "교대",
+                  "x": "127.013818",
+                  "y": "37.493024"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 170,
+            "sectionTime": 3
+          }
+        ]
+      },
+      {
+        "pathType": 1,
+        "info": {
+          "trafficDistance": 39600,
+          "totalWalk": 650,
+          "totalTime": 50,
+          "payment": 4450,
+          "busTransitCount": 0,
+          "subwayTransitCount": 2,
+          "mapObj": "91:2:9104:9101@3:2:349:340",
+          "firstStartStation": "동탄",
+          "lastEndStation": "교대",
+          "totalStationCount": 10,
+          "busStationCount": 0,
+          "subwayStationCount": 10,
+          "totalDistance": 40420,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 23
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 650,
+            "sectionTime": 10
+          },
+          {
+            "trafficType": 1,
+            "distance": 32000,
+            "sectionTime": 20,
+            "stationCount": 3,
+            "lane": [
+              {
+                "name": "GTX-A",
+                "subwayCode": 91,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 17,
+            "startName": "동탄",
+            "startX": 127.0955,
+            "startY": 37.2003,
+            "endName": "수서",
+            "endX": 127.1018,
+            "endY": 37.4876,
+            "way": "수서",
+            "wayCode": 1,
+            "door": "null",
+            "startID": 9104,
+            "endID": 9101,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 9104,
+                  "stationName": "동탄",
+                  "x": "127.0955",
+                  "y": "37.2003"
+                },
+                {
+                  "index": 1,
+                  "stationID": 9103,
+                  "stationName": "구성",
+                  "x": "127.1079",
+                  "y": "37.3161"
+                },
+                {
+                  "index": 2,
+                  "stationID": 9102,
+                  "stationName": "성남",
+                  "x": "127.1195",
+                  "y": "37.3947"
+                },
+                {
+                  "index": 3,
+                  "stationID": 9101,
+                  "stationName": "수서",
+                  "x": "127.1018",
+                  "y": "37.4876"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 1,
+            "distance": 7600,
+            "sectionTime": 14,
+            "stationCount": 7,
+            "lane": [
+              {
+                "name": "수도권 3호선",
+                "subwayCode": 3,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 6,
+            "startName": "수서",
+            "startX": 127.1013,
+            "startY": 37.4873,
+            "endName": "교대",
+            "endX": 127.013818,
+            "endY": 37.493024,
+            "way": "교대",
+            "wayCode": 2,
+            "door": "6-2",
+            "startID": 349,
+            "endID": 340,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 349,
+                  "stationName": "수서",
+                  "x": "127.1013",
+                  "y": "37.4873"
+                },
+                {
+                  "index": 7,
+                  "stationID": 340,
+                  "stationName": "교대",
+                  "x": "127.013818",
+                  "y": "37.493024"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "pathType": 3,
+        "info": {
+          "trafficDistance": 39600,
+          "totalWalk": 820,
+          "totalTime": 75,
+          "payment": 9800,
+          "busTransitCount": 0,
+          "subwayTransitCount": 2,
+          "mapObj": "91:2:9104:9101@3:2:349:340",
+          "firstStartStation": "동탄",
+          "lastEndStation": "교대",
+          "totalStationCount": 10,
+          "busStationCount": 0,
+          "subwayStationCount": 10,
+          "totalDistance": 40420,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 23
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 650,
+            "sectionTime": 10
+          },
+          {
+            "trafficType": 4,
+            "distance": 38000,
+            "sectionTime": 25,
+            "startName": "동탄",
+            "endName": "수서",
+            "startX": 127.0955,
+            "startY": 37.2003,
+            "endX": 127.1018,
+            "endY": 37.4876
+          },
+          {
+            "trafficType": 3,
+            "distance": 0,
+            "sectionTime": 0
+          },
+          {
+            "trafficType": 1,
+            "distance": 7600,
+            "sectionTime": 14,
+            "stationCount": 7,
+            "lane": [
+              {
+                "name": "수도권 3호선",
+                "subwayCode": 3,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 6,
+            "startName": "수서",
+            "startX": 127.1013,
+            "startY": 37.4873,
+            "endName": "교대",
+            "endX": 127.013818,
+            "endY": 37.493024,
+            "way": "교대",
+            "wayCode": 2,
+            "door": "6-2",
+            "startID": 349,
+            "endID": 340,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 349,
+                  "stationName": "수서",
+                  "x": "127.1013",
+                  "y": "37.4873"
+                },
+                {
+                  "index": 7,
+                  "stationID": 340,
+                  "stationName": "교대",
+                  "x": "127.013818",
+                  "y": "37.493024"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 170,
+            "sectionTime": 3
+          }
+        ]
+      },
+      {
+        "pathType": 1,
+        "info": {
+          "trafficDistance": 39600,
+          "totalWalk": 820,
+          "totalTime": 55,
+          "payment": 4450,
+          "busTransitCount": 0,
+          "subwayTransitCount": 2,
+          "mapObj": "91:2:9104:9101@3:2:349:340",
+          "firstStartStation": "동탄",
+          "lastEndStation": "교대",
+          "totalStationCount": 10,
+          "busStationCount": 0,
+          "subwayStationCount": 10,
+          "totalDistance": 40420,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 23
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 650,
+            "sectionTime": 10
+          },
+          {
+            "trafficType": 1,
+            "distance": 32000,
+            "sectionTime": 20,
+            "stationCount": 3,
+            "lane": [
+              {
+                "name": "GTX-A",
+                "subwayCode": 91,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 17,
+            "startName": "동탄",
+            "startX": 127.0955,
+            "startY": 37.2003,
+            "endName": "수서",
+            "endX": 127.1018,
+            "endY": 37.4876,
+            "way": "수서",
+            "wayCode": 1,
+            "door": "null",
+            "startID": 9104,
+            "endID": 9101,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 9104,
+                  "stationName": "동탄",
+                  "x": "127.0955",
+                  "y": "37.2003"
+                },
+                {
+                  "index": 1,
+                  "stationID": 9103,
+                  "stationName": "구성",
+                  "x": "127.1079",
+                  "y": "37.3161"
+                },
+                {
+                  "index": 2,
+                  "stationID": 9102,
+                  "stationName": "성남",
+                  "x": "127.1195",
+                  "y": "37.3947"
+                },
+                {
+                  "index": 3,
+                  "stationID": 9101,
+                  "stationName": "수서",
+                  "x": "127.1018",
+                  "y": "37.4876"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 0,
+            "sectionTime": 0
+          },
+          {
+            "trafficType": 1,
+            "distance": 7600,
+            "sectionTime": 14,
+            "stationCount": 7,
+            "lane": [
+              {
+                "name": "수도권 3호선",
+                "subwayCode": 3,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 6,
+            "startName": "수서",
+            "endName": "교대",
+            "endX": 127.013818,
+            "endY": 37.493024,
+            "way": "교대",
+            "wayCode": 2,
+            "door": "6-2",
+            "startID": 349,
+            "endID": 340
+          },
+          {
+            "trafficType": 3,
+            "distance": 170,
+            "sectionTime": 3
+          }
+        ]
+      },
+      {
+        "pathType": 2,
+        "info": {
+          "trafficDistance": 39600,
+          "totalWalk": 820,
+          "totalTime": 70,
+          "payment": 2800,
+          "busTransitCount": 1,
+          "subwayTransitCount": 1,
+          "mapObj": "91:2:9104:9101@3:2:349:340",
+          "firstStartStation": "동탄",
+          "lastEndStation": "교대",
+          "totalStationCount": 10,
+          "busStationCount": 0,
+          "subwayStationCount": 10,
+          "totalDistance": 40420,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 23
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 700,
+            "sectionTime": 11
+          },
+          {
+            "trafficType": 2,
+            "distance": 5200,
+            "sectionTime": 18,
+            "stationCount": 9,
+            "lane": [
+              {
+                "busNo": "7000",
+                "type": 14,
+                "busID": 52001,
+                "busCityCode": 1230
+              }
+            ],
+            "intervalTime": 20,
+            "startName": "동탄역",
+            "startX": 127.0961,
+            "startY": 37.2009,
+            "startID": 300101,
+            "startStationCityCode": 1230,
+            "endName": "수서역",
+            "endX": 127.1021,
+            "endY": 37.4869,
+            "endID": 300202,
+            "endStationCityCode": 1230,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 300101,
+                  "stationName": "동탄역",
+                  "x": "127.0961",
+                  "y": "37.2009"
+                },
+                {
+                  "index": 1,
+                  "stationID": 300202,
+                  "stationName": "수서역",
+                  "x": "127.1021",
+                  "y": "37.4869"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 40,
+            "sectionTime": 1
+          },
+          {
+            "trafficType": 1,
+            "distance": 7600,
+            "sectionTime": 14,
+            "stationCount": 7,
+            "lane": [
+              {
+                "name": "수도권 3호선",
+                "subwayCode": 3,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 6,
+            "startName": "수서",
+            "startX": 127.1013,
+            "startY": 37.4873,
+            "endName": "교대",
+            "endX": 127.013818,
+            "endY": 37.493024,
+            "way": "교대",
+            "wayCode": 2,
+            "door": "6-2",
+            "startID": 349,
+            "endID": 340,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 349,
+                  "stationName": "수서",
+                  "x": "127.1013",
+                  "y": "37.4873"
+                },
+                {
+                  "index": 7,
+                  "stationID": 340,
+                  "stationName": "교대",
+                  "x": "127.013818",
+                  "y": "37.493024"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 170,
+            "sectionTime": 3
+          }
+        ]
+      }
+    ]
+  }
+}

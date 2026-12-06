@@ -102,6 +102,21 @@ class OpsApiIT
         }
 
         @Test
+        fun `lists Kakao and ODsay with their ops and free daily quotas (#105)`() {
+            val sources = fetch()["sources"]
+
+            val kakao = sources.single { it["source"].asText() == "kakao" }
+            assertFalse(kakao["configured"].asBoolean()) // test 프로필은 키를 비워 둔다
+            assertEquals(listOf("search/address", "search/keyword"), kakao["ops"].map { it["op"].asText() })
+            assertEquals(100_000, kakao["ops"][0]["quota"]["dailyLimit"].asLong())
+
+            val odsay = sources.single { it["source"].asText() == "odsay" }
+            assertFalse(odsay["configured"].asBoolean())
+            assertEquals(listOf("searchPubTransPathT"), odsay["ops"].map { it["op"].asText() })
+            assertEquals(30, odsay["ops"][0]["quota"]["dailyLimit"].asLong())
+        }
+
+        @Test
         fun `shows polling and retention status with their last runs`() {
             tracker.pollingSucceeded(
                 legsPredicted = 2,

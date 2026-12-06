@@ -16,6 +16,8 @@ data class WioProperties(
     val apiToken: String,
     val tago: Tago = Tago(),
     val klid: Klid = Klid(),
+    val kakao: Kakao = Kakao(),
+    val odsay: Odsay = Odsay(),
     val polling: Polling = Polling(),
     val retention: Retention = Retention(),
 ) {
@@ -65,6 +67,36 @@ data class WioProperties(
     data class Endpoint(
         val baseUrl: String,
         val serviceKey: String,
+    )
+
+    /**
+     * 카카오 로컬(주소·장소 검색, #105). 키는 앱의 REST API 키이고 `Authorization: KakaoAK {key}` 헤더로 보낸다.
+     * 앱 관리에서 "카카오맵" 사용 설정을 켜야 로컬 API가 열린다. 비어 있으면 주소 검색 API만 503이다.
+     */
+    data class Kakao(
+        val restApiKey: String = "",
+        val baseUrl: String = "https://dapi.kakao.com",
+        val connectTimeout: Duration = Duration.ofSeconds(3),
+        val readTimeout: Duration = Duration.ofSeconds(5),
+        val maxRetries: Int = 1,
+        val retryBackoff: Duration = Duration.ofMillis(300),
+        /** API마다의 무료 일 쿼터(주소 검색·키워드 검색 각각 10만 건). 운영 조회의 사용률 분모일 뿐 호출을 막지 않는다. */
+        val dailyLimit: Long = 100_000,
+    )
+
+    /**
+     * ODsay 대중교통 길찾기(`searchPubTransPathT`, #105). 키는 `apiKey` 쿼리로 보낸다 — **서버 키는 호출하는 공인 IP를
+     * ODsay 콘솔에 등록해야** 받아 준다(아니면 `ApiKeyAuthFailed`). 비어 있으면 경로 후보 API만 503이다.
+     * Basic 무료는 일 30회라 재시도도 한도를 쓴다는 점을 감안해 재시도는 1회만 둔다.
+     */
+    data class Odsay(
+        val apiKey: String = "",
+        val baseUrl: String = "https://api.odsay.com/v1/api",
+        val connectTimeout: Duration = Duration.ofSeconds(5),
+        val readTimeout: Duration = Duration.ofSeconds(10),
+        val maxRetries: Int = 1,
+        val retryBackoff: Duration = Duration.ofMillis(500),
+        val dailyLimit: Long = 30,
     )
 
     data class Polling(

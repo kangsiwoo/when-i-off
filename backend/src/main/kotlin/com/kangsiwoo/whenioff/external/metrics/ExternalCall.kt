@@ -10,6 +10,12 @@ enum class ExternalSource(
 ) {
     TAGO("tago"),
     KLID("klid"),
+
+    /** 카카오 로컬 주소·장소 검색 (#105). */
+    KAKAO("kakao"),
+
+    /** ODsay 대중교통 길찾기 (#105). */
+    ODSAY("odsay"),
 }
 
 /**
