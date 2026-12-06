@@ -2,8 +2,12 @@
 
 # 상주 서비스가 아니라 배치다. compose에서 `docker compose run --rm analytics <command>`로 돌린다
 # (analytics/cron.example).
-FROM python:3.12-slim
-COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
+# 베이스 이미지는 태그와 digest까지 고정한다(backend/Dockerfile과 같은 이유). 갱신은 Dependabot이 PR로
+# 올린다. uv도 COPY --from에 바로 쓰지 않고 FROM 단계로 둬서 Dependabot이 FROM 줄로 찾게 한다.
+FROM ghcr.io/astral-sh/uv:0.8.24@sha256:1d31be550ff927957472b2a491dc3de1ea9b5c2d319a9cea5b6a48021e2990a6 AS uv
+
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+COPY --from=uv /uv /usr/local/bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
