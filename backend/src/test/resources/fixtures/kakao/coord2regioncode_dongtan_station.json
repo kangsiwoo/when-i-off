@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "4159711500",
+      "address_name": "경기도 화성시 동탄구 여울동",
+      "region_1depth_name": "경기도",
+      "region_2depth_name": "화성시 동탄구",
+      "region_3depth_name": "여울동",
+      "region_4depth_name": "",
+      "x": 127.09089931928553,
+      "y": 37.19117032271046
+    },
+    {
+      "region_type": "H",
+      "code": "4159756000",
+      "address_name": "경기도 화성시 동탄구 동탄6동",
+      "region_1depth_name": "경기도",
+      "region_2depth_name": "화성시 동탄구",
+      "region_3depth_name": "동탄6동",
+      "region_4depth_name": "",
+      "x": 127.09022395877194,
+      "y": 37.19150963484978
+    }
+  ]
+}

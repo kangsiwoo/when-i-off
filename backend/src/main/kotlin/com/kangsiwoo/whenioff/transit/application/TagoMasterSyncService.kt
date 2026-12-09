@@ -38,6 +38,11 @@ data class BusRouteSyncResult(
     val candidates: List<String> = emptyList(),
 )
 
+data class ExactRouteSearch(
+    val matched: List<TagoRoute>,
+    val candidates: List<String>,
+)
+
 @Service
 class TagoMasterSyncService(
     private val routeApi: TagoBusRouteApi,
@@ -51,10 +56,8 @@ class TagoMasterSyncService(
         cityCode: String,
         routeNo: String,
     ): BusRouteSyncResult {
-        val searched = searchRoutes(cityCode, routeNo)
-        val matched = searched.filter { it.routeNo.trim() == routeNo.trim() }
-        if (matched.isEmpty()) {
-            val candidates = searched.map { it.routeNo }.distinct()
+        val search = findExactRoutes(cityCode, routeNo)
+        if (search.matched.isEmpty()) {
             return BusRouteSyncResult(
                 cityCode,
                 routeNo,
@@ -62,12 +65,37 @@ class TagoMasterSyncService(
                 EMPTY_COUNTS,
                 EMPTY_COUNTS,
                 EMPTY_COUNTS,
-                candidates,
+                search.candidates,
             )
         }
-        val routeStops = matched.associateWith { routeApi.getRouteAcctoThrghSttnList(cityCode, it.routeId) }
-        return transactionTemplate.execute { persist(cityCode, routeNo, routeStops) }!!
+        val routeStops = search.matched.associateWith { routeStops(cityCode, it.routeId) }
+        return saveRoutes(cityCode, routeNo, routeStops)
     }
+
+    /**
+     * 번호가 정확히 같은 노선만 고른다(저장하지 않는다). 하나도 없으면 `candidates`에 검색된 번호를 담는다.
+     * 경로 구간을 TAGO에 잇는 쪽(#107)이 정류장까지 맞춰 본 뒤 고른 노선만 [saveRoutes]로 저장한다.
+     */
+    fun findExactRoutes(
+        cityCode: String,
+        routeNo: String,
+    ): ExactRouteSearch {
+        val searched = searchRoutes(cityCode, routeNo)
+        val matched = searched.filter { it.routeNo.trim() == routeNo.trim() }
+        return ExactRouteSearch(matched, if (matched.isEmpty()) searched.map { it.routeNo }.distinct() else emptyList())
+    }
+
+    fun routeStops(
+        cityCode: String,
+        routeId: String,
+    ): List<TagoRouteStop> = routeApi.getRouteAcctoThrghSttnList(cityCode, routeId)
+
+    /** 노선·경유 정류장을 `transit_lines`/`transit_stops`/`transit_line_stops`에 upsert한다 (한 트랜잭션). */
+    fun saveRoutes(
+        cityCode: String,
+        routeNo: String,
+        routeStops: Map<TagoRoute, List<TagoRouteStop>>,
+    ): BusRouteSyncResult = transactionTemplate.execute { persist(cityCode, routeNo, routeStops) }!!
 
     // TAGO의 노선번호 검색은 부분일치(포함)다 — 실 응답에서 `4108`을 찾으면 `M4108`·`M4108(예약)`이,
     // `55`를 찾으면 `8155`·`1551`이 같이 온다(#17). `6002-1`·`1551B`·`(예약)`·`(출근)` 같은 접미사가 붙은

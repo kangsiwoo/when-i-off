@@ -1,0 +1,73 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "citycode": 12,
+            "cityname": "세종특별시"
+          },
+          {
+            "citycode": 21,
+            "cityname": "부산광역시"
+          },
+          {
+            "citycode": 22,
+            "cityname": "대구광역시"
+          },
+          {
+            "citycode": 23,
+            "cityname": "인천광역시"
+          },
+          {
+            "citycode": 24,
+            "cityname": "광주광역시"
+          },
+          {
+            "citycode": 25,
+            "cityname": "대전광역시"
+          },
+          {
+            "citycode": 26,
+            "cityname": "울산광역시"
+          },
+          {
+            "citycode": 31010,
+            "cityname": "수원시"
+          },
+          {
+            "citycode": 31020,
+            "cityname": "성남시"
+          },
+          {
+            "citycode": 31240,
+            "cityname": "화성시"
+          },
+          {
+            "citycode": 31250,
+            "cityname": "광주시"
+          },
+          {
+            "citycode": 32400,
+            "cityname": "고성군"
+          },
+          {
+            "citycode": 38340,
+            "cityname": "고성군"
+          },
+          {
+            "citycode": 39,
+            "cityname": "제주도"
+          }
+        ]
+      },
+      "numOfRows": 1000,
+      "pageNo": 1,
+      "totalCount": 14
+    }
+  }
+}

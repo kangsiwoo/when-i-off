@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "1224012000",
+      "address_name": "전남광주통합특별시 서구 치평동",
+      "region_1depth_name": "전남광주통합특별시",
+      "region_2depth_name": "서구",
+      "region_3depth_name": "치평동",
+      "region_4depth_name": "",
+      "x": 126.84333867201835,
+      "y": 35.14991157117895
+    },
+    {
+      "region_type": "H",
+      "code": "1224074500",
+      "address_name": "전남광주통합특별시 서구 치평동",
+      "region_1depth_name": "전남광주통합특별시",
+      "region_2depth_name": "서구",
+      "region_3depth_name": "치평동",
+      "region_4depth_name": "",
+      "x": 126.84333867201835,
+      "y": 35.14991157117895
+    }
+  ]
+}

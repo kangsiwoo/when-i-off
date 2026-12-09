@@ -38,6 +38,20 @@ data class KakaoPlace(
 )
 
 /**
+ * 좌표 → 행정구역(`/v2/local/geo/coord2regioncode.json`) 결과 한 건 (#107). `regionType`은 `B`(법정동)·`H`(행정동).
+ *
+ * 실 응답에서 본 것(2026-12): 구가 있는 시는 `depth2`가 `"수원시 팔달구"`·`"화성시 동탄구"`처럼 시와 구를 함께 준다.
+ * 세종은 `depth2`가 빈 문자열이다. 광주는 `depth1`이 `"전남광주통합특별시"`다.
+ */
+data class KakaoRegion(
+    val regionType: String,
+    val depth1: String,
+    val depth2: String,
+    val depth3: String,
+    val code: String?,
+)
+
+/**
  * 카카오 로컬 API 클라이언트 (#105). 키는 `Authorization: KakaoAK {key}` 헤더로만 보내 URL·로그에 남지 않는다.
  *
  * 좌표(`x`=경도, `y`=위도)는 문자열로 온다. 숫자로 읽을 수 없는 문서는 버린다 — 좌표 없는 결과는 고를 수 없다.
@@ -52,7 +66,7 @@ class KakaoLocalClient(
         query: String,
         size: Int = DEFAULT_SIZE,
     ): List<KakaoAddress> =
-        documents(OP_ADDRESS, "/v2/local/search/address.json", query, size.coerceIn(1, MAX_ADDRESS_SIZE))
+        documents(OP_ADDRESS, "/v2/local/search/address.json", searchQuery(query, size.coerceIn(1, MAX_ADDRESS_SIZE)))
             .mapNotNull { doc ->
                 val lat = coordinate(doc, "y") ?: return@mapNotNull null
                 val lng = coordinate(doc, "x") ?: return@mapNotNull null
@@ -72,7 +86,7 @@ class KakaoLocalClient(
         query: String,
         size: Int = DEFAULT_SIZE,
     ): List<KakaoPlace> =
-        documents(OP_KEYWORD, "/v2/local/search/keyword.json", query, size.coerceIn(1, MAX_KEYWORD_SIZE))
+        documents(OP_KEYWORD, "/v2/local/search/keyword.json", searchQuery(query, size.coerceIn(1, MAX_KEYWORD_SIZE)))
             .mapNotNull { doc ->
                 val lat = coordinate(doc, "y") ?: return@mapNotNull null
                 val lng = coordinate(doc, "x") ?: return@mapNotNull null
@@ -87,14 +101,33 @@ class KakaoLocalClient(
                 )
             }
 
+    /** 좌표가 속한 행정구역. 서비스 지역 밖(해외 좌표 등)이면 카카오가 400 `code=-2`를 준다 → [KakaoApiException]. */
+    fun regionsOf(
+        lat: Double,
+        lng: Double,
+    ): List<KakaoRegion> =
+        documents(OP_REGION, "/v2/local/geo/coord2regioncode.json", "x=$lng&y=$lat").mapNotNull { doc ->
+            KakaoRegion(
+                regionType = text(doc, "region_type") ?: return@mapNotNull null,
+                depth1 = text(doc, "region_1depth_name") ?: return@mapNotNull null,
+                depth2 = text(doc, "region_2depth_name").orEmpty(),
+                depth3 = text(doc, "region_3depth_name").orEmpty(),
+                code = text(doc, "code"),
+            )
+        }
+
+    private fun searchQuery(
+        query: String,
+        size: Int,
+    ): String = "query=${encode(query)}&size=$size"
+
     private fun documents(
         op: String,
         path: String,
-        query: String,
-        size: Int,
+        queryString: String,
     ): List<JsonNode> {
         if (restApiKey.isBlank()) throw KakaoNotConfiguredException()
-        val uri = URI.create("${baseUrl.trimEnd('/')}$path?query=${encode(query)}&size=$size")
+        val uri = URI.create("${baseUrl.trimEnd('/')}$path?$queryString")
         val response =
             executor.get(op, uri, mapOf("Authorization" to "KakaoAK $restApiKey")) {
                 KakaoGatewayException(it.status, it.body)
@@ -164,6 +197,7 @@ class KakaoLocalClient(
     companion object {
         const val OP_ADDRESS = "search/address"
         const val OP_KEYWORD = "search/keyword"
+        const val OP_REGION = "geo/coord2regioncode"
         const val DEFAULT_SIZE = 10
         private const val MAX_ADDRESS_SIZE = 30
         private const val MAX_KEYWORD_SIZE = 15

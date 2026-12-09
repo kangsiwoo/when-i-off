@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "1114010300",
+      "address_name": "서울특별시 중구 태평로1가",
+      "region_1depth_name": "서울특별시",
+      "region_2depth_name": "중구",
+      "region_3depth_name": "태평로1가",
+      "region_4depth_name": "",
+      "x": 126.97723484374212,
+      "y": 37.56770871576262
+    },
+    {
+      "region_type": "H",
+      "code": "1114055000",
+      "address_name": "서울특별시 중구 명동",
+      "region_1depth_name": "서울특별시",
+      "region_2depth_name": "중구",
+      "region_3depth_name": "명동",
+      "region_4depth_name": "",
+      "x": 126.98524162078557,
+      "y": 37.558354040766105
+    }
+  ]
+}

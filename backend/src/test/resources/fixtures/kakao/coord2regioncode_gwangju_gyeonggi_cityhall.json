@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "4161010300",
+      "address_name": "경기도 광주시 송정동",
+      "region_1depth_name": "경기도",
+      "region_2depth_name": "광주시",
+      "region_3depth_name": "송정동",
+      "region_4depth_name": "",
+      "x": 127.25602447921109,
+      "y": 37.417441209374786
+    },
+    {
+      "region_type": "H",
+      "code": "4161052000",
+      "address_name": "경기도 광주시 송정동",
+      "region_1depth_name": "경기도",
+      "region_2depth_name": "광주시",
+      "region_3depth_name": "송정동",
+      "region_4depth_name": "",
+      "x": 127.25602447921109,
+      "y": 37.417441209374786
+    }
+  ]
+}

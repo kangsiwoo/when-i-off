@@ -5,6 +5,7 @@ import com.kangsiwoo.whenioff.common.config.WioProperties
 import com.kangsiwoo.whenioff.external.tago.bus.TagoArrival
 import com.kangsiwoo.whenioff.external.tago.bus.TagoArrivalApi
 import com.kangsiwoo.whenioff.external.tago.bus.TagoBusRouteApi
+import com.kangsiwoo.whenioff.external.tago.bus.TagoCity
 import com.kangsiwoo.whenioff.external.tago.bus.TagoRouteStop
 import com.kangsiwoo.whenioff.support.Fixtures
 import okhttp3.mockwebserver.MockWebServer
@@ -61,6 +62,24 @@ class TagoApiFixtureTest {
         assertEquals("나루마을.월드반도", route.startNodeNm)
         assertEquals("서울역버스환승센터(6번승강장)(중)", route.endNodeNm)
         assertTrue(server.takeRequest().path!!.contains("cityCode=$CITY&routeNo=4108"))
+    }
+
+    @Test
+    fun `getCtyCodeList maps numeric city codes to strings`() {
+        // 합성 fixture(포털 명세 형식) — 실 키를 받으면 실 응답으로 바꾼다 (#107)
+        server.enqueue(Fixtures.json("tago/getCtyCodeList_synthetic.json"))
+
+        val cities = routeApi.getCtyCodeList()
+
+        assertTrue(TagoCity("23", "인천광역시") in cities)
+        assertTrue(TagoCity("31240", "화성시") in cities)
+        assertTrue(
+            server
+                .takeRequest()
+                .requestUrl!!
+                .encodedPath
+                .endsWith("/getCtyCodeList"),
+        )
     }
 
     @Test
