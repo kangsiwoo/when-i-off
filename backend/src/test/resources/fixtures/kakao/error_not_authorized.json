@@ -1,0 +1,4 @@
+{
+  "errorType": "NotAuthorizedError",
+  "message": "App(when-i-off) disabled OPEN_MAP_AND_LOCAL service."
+}

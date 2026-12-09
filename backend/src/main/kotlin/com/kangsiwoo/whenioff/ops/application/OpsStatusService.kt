@@ -1,9 +1,11 @@
 package com.kangsiwoo.whenioff.ops.application
 
 import com.kangsiwoo.whenioff.common.config.WioProperties
+import com.kangsiwoo.whenioff.external.kakao.KakaoLocalClient
 import com.kangsiwoo.whenioff.external.klid.signal.KlidSignalApi
 import com.kangsiwoo.whenioff.external.metrics.ExternalCallStore
 import com.kangsiwoo.whenioff.external.metrics.ExternalSource
+import com.kangsiwoo.whenioff.external.odsay.OdsayClient
 import com.kangsiwoo.whenioff.external.tago.bus.TagoArrivalApi
 import com.kangsiwoo.whenioff.external.tago.bus.TagoBusRouteApi
 import com.kangsiwoo.whenioff.ops.api.CallWindowResponse
@@ -140,6 +142,8 @@ class OpsStatusService(
             ExternalSource.KLID ->
                 properties.klid.signal.serviceKey
                     .isNotBlank()
+            ExternalSource.KAKAO -> properties.kakao.restApiKey.isNotBlank()
+            ExternalSource.ODSAY -> properties.odsay.apiKey.isNotBlank()
         }
 
     private fun dailyLimit(
@@ -149,6 +153,8 @@ class OpsStatusService(
         when (source) {
             ExternalSource.TAGO -> properties.tago.dailyLimitOf(op)
             ExternalSource.KLID -> properties.klid.dailyLimitOf(op)
+            ExternalSource.KAKAO -> properties.kakao.dailyLimit
+            ExternalSource.ODSAY -> properties.odsay.dailyLimit
         }
 
     companion object {
@@ -163,6 +169,8 @@ class OpsStatusService(
                         TagoBusRouteApi.OP_ROUTE_STOP_LIST,
                     ),
                 ExternalSource.KLID to listOf(KlidSignalApi.OP_TL_DRCT_INFO, KlidSignalApi.OP_CRSRD_MAP_INFO),
+                ExternalSource.KAKAO to listOf(KakaoLocalClient.OP_ADDRESS, KakaoLocalClient.OP_KEYWORD),
+                ExternalSource.ODSAY to listOf(OdsayClient.OP_SEARCH_PATH),
             )
     }
 }

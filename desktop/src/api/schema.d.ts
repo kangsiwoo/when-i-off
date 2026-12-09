@@ -292,6 +292,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/places": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["searchPlaces"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/route-legs/{id}/signal-crossings": {
     parameters: {
       query?: never;
@@ -302,6 +318,38 @@ export interface paths {
     get?: never;
     put: operations["replaceSignalCrossings"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/route-planner/candidates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["routeCandidates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/route-planner/routes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["createPlannedRoute"];
     delete?: never;
     options?: never;
     head?: never;
@@ -548,6 +596,17 @@ export interface components {
       /** Format: date */
       tripDate: string;
     };
+    CreatePlannedRouteRequest: {
+      candidate: components["schemas"]["PlannedCandidateRequest"];
+      defaultTargetArrivalTime?: string | null;
+      defaultTargetDayTypes?: ("WEEKDAY" | "SATURDAY" | "SUNDAY_HOLIDAY")[] | null;
+      destination: components["schemas"]["LatLngRequest"];
+      /** @enum {string} */
+      direction: "TO_WORK" | "TO_HOME";
+      isActive: boolean;
+      name: string;
+      origin: components["schemas"]["LatLngRequest"];
+    };
     CreateTrafficSignalRequest: {
       crsrdId?: string | null;
       description?: string | null;
@@ -643,6 +702,12 @@ export interface components {
       intersections: components["schemas"]["SyncCountsResponse"];
       stdgCd: string;
     };
+    LatLngRequest: {
+      /** Format: double */
+      lat: number;
+      /** Format: double */
+      lng: number;
+    };
     LegCalibrationResponse: {
       /** Format: int64 */
       alightStopId?: number | null;
@@ -697,6 +762,21 @@ export interface components {
       success: number;
       /** Format: int64 */
       timeout: number;
+    };
+    PlaceResponse: {
+      address?: string | null;
+      category?: string | null;
+      /** @enum {string} */
+      kind: "ADDRESS" | "PLACE";
+      /** Format: double */
+      lat: number;
+      /** Format: double */
+      lng: number;
+      name: string;
+      roadAddress?: string | null;
+    };
+    PlannedCandidateRequest: {
+      legs: components["schemas"]["RouteLegDraft"][];
     };
     PollingRunResponse: {
       /** Format: date-time */
@@ -846,6 +926,49 @@ export interface components {
       /** Format: int64 */
       routeId: number;
     };
+    RouteCandidateResponse: {
+      /** Format: int32 */
+      fare?: number | null;
+      /** Format: int32 */
+      index: number;
+      legs: components["schemas"]["RouteLegDraft"][];
+      summary: string;
+      /** Format: int32 */
+      totalTimeSec: number;
+      /** Format: int32 */
+      totalWalkM?: number | null;
+      /** Format: int32 */
+      transfers: number;
+    };
+    RouteCandidatesResponse: {
+      candidates: components["schemas"]["RouteCandidateResponse"][];
+      /** Format: int32 */
+      excludedCount: number;
+    };
+    RouteLegDraft: {
+      alightStop?: components["schemas"]["TransitStopDraft"] | null;
+      alternativeLineNames?: string[] | null;
+      boardStop?: components["schemas"]["TransitStopDraft"] | null;
+      /** Format: double */
+      endLat?: number | null;
+      /** Format: double */
+      endLng?: number | null;
+      /** @enum {string} */
+      legType: "WALK" | "TRANSIT";
+      line?: components["schemas"]["TransitLineDraft"] | null;
+      /** @enum {string|null} */
+      mode?: "BUS" | "SUBWAY" | "GTX" | null;
+      /** Format: double */
+      plannedDistanceM?: number | null;
+      /** Format: int32 */
+      plannedTravelSec?: number | null;
+      /** Format: double */
+      startLat?: number | null;
+      /** Format: double */
+      startLng?: number | null;
+      /** Format: int32 */
+      stationCount?: number | null;
+    };
     RouteLegRequest: {
       /** Format: int64 */
       alightStopId?: number | null;
@@ -981,6 +1104,12 @@ export interface components {
       name?: string | null;
       stdgCd?: string | null;
     };
+    TransitLineDraft: {
+      agency?: string | null;
+      externalId: string;
+      name: string;
+      stdgCd: string;
+    };
     TransitLineResponse: {
       agency?: string | null;
       /** Format: date-time */
@@ -993,6 +1122,15 @@ export interface components {
       mode: "BUS" | "SUBWAY" | "GTX";
       name: string;
       stdgCd?: string | null;
+    };
+    TransitStopDraft: {
+      externalId: string;
+      /** Format: double */
+      lat: number;
+      /** Format: double */
+      lng: number;
+      name: string;
+      stdgCd: string;
     };
     TransitStopResponse: {
       /** Format: date-time */
@@ -1607,6 +1745,28 @@ export interface operations {
       };
     };
   };
+  searchPlaces: {
+    parameters: {
+      query: {
+        query: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["PlaceResponse"][];
+        };
+      };
+    };
+  };
   replaceSignalCrossings: {
     parameters: {
       query?: never;
@@ -1629,6 +1789,55 @@ export interface operations {
         };
         content: {
           "*/*": components["schemas"]["RouteLegResponse"];
+        };
+      };
+    };
+  };
+  routeCandidates: {
+    parameters: {
+      query: {
+        originLat: number;
+        originLng: number;
+        destinationLat: number;
+        destinationLng: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["RouteCandidatesResponse"];
+        };
+      };
+    };
+  };
+  createPlannedRoute: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreatePlannedRouteRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["CommuteRouteDetailResponse"];
         };
       };
     };

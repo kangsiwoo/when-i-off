@@ -37,6 +37,9 @@ services:
       # 외부 API 키는 없어도 뜬다. 관리 동기화 API만 503이 된다.
       TAGO_BUS_API: ${TAGO_BUS_API:-}
       REALTIME_TREFFIC_LIGHT_API: ${REALTIME_TREFFIC_LIGHT_API:-}
+      # 주소로 경로 만들기 (#105). 없으면 주소 검색·경로 후보 API만 503
+      KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
+      ODSAY_API_KEY: ${ODSAY_API_KEY:-}
       WIO_POLLING_ENABLED: ${WIO_POLLING_ENABLED:-false}
       # 오래된 GPS·관측 정리 (#74). 기본 꺼짐. 기간·시각은 backend/README.md의 wio.retention.*
       WIO_RETENTION_ENABLED: ${WIO_RETENTION_ENABLED:-false}

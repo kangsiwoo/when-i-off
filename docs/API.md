@@ -34,8 +34,9 @@
 | 401 | `X-Api-Token` 없음/불일치 | |
 | 404 | 리소스 없음 또는 **다른 사용자 소유** (존재 여부를 숨김) | |
 | 409 | UNIQUE/FK 위반 등 무결성 오류, 실측 기록이 붙은 구간을 지우는 구간 교체, 같은 `leftHomeAt`인데 `tripDate`가 다른 trip 생성 | `detail`에 DB 메시지 첫 줄 또는 문제의 구간 id |
-| 502 | 외부 API(KLID/TAGO)가 오류 코드/비JSON 응답 | KLID는 `klidResultCode`(`K22` 같은 결과 코드, 비JSON이면 `HTTP403` 형식), TAGO는 `tagoResultCode`(`resultCode`가 `"00"`이 아닌 경우) 확장 필드 |
-| 503 | 서비스 키 미설정 (`TAGO_BUS_API` 또는 KLID `REALTIME_TREFFIC_LIGHT_API`) | 관리 동기화 API에서만 |
+| 422 | 요청 형식은 맞지만 처리할 수 없는 입력 — 지금은 경로 후보(#105)에서 두 지점으로 대중교통 경로를 만들 수 없을 때(700m 이내, 근처 정류장 없음, 도시 간 이동) | `detail`은 화면에 그대로 보일 한국어 문장, ODsay 코드면 `odsayErrorCode` |
+| 502 | 외부 API(KLID/TAGO/카카오/ODsay)가 오류 코드/비JSON 응답 | KLID는 `klidResultCode`(`K22` 같은 결과 코드, 비JSON이면 `HTTP403` 형식), TAGO는 `tagoResultCode`(`resultCode`가 `"00"`이 아닌 경우), 카카오는 `kakaoErrorCode`(`-10` 등, 비JSON이면 `HTTP401` 형식), ODsay는 `odsayErrorCode` 확장 필드 |
+| 503 | 서비스 키 미설정 (`TAGO_BUS_API`, KLID `REALTIME_TREFFIC_LIGHT_API`, `KAKAO_REST_API_KEY`, `ODSAY_API_KEY`) | 관리 동기화 API와 주소로 경로 만들기(#105)의 검색 API에서만. 카카오·ODsay는 `missingKey`에 변수 이름 |
 | 500 | 그 외 | `detail`은 항상 `"unexpected error"`, 원인은 서버 로그 |
 
 ## 경로/구간 관리 (데스크탑에서 주로 사용)
@@ -48,6 +49,9 @@
 | ✔ | PATCH | `/commute-routes/{id}` | 이름·사용 여부·기본 목표 도착 시각·대상 day_type 일부 수정 (아래 "기본 목표 도착 시각") |
 | ✔ | PUT | `/commute-routes/{id}/legs` | 구간 목록 교체 (순서 재정렬 포함, 아래 "구간 교체의 의미"). WALK/TRANSIT 필드 규칙은 DB CHECK와 동일, 좌표는 WGS84 범위 검증 |
 | ✔ | PUT | `/route-legs/{id}/signal-crossings` | WALK 구간의 교차로 순서 전체 교체. 항목: `trafficSignalId`, `approachDir`(`nt…nw`), `signalKind`(`Bs,Bc,Lt,Pd,St,Ut`, 기본 `Pd`) |
+| ✔ | GET | `/places?query=` | 주소·장소 검색 (#105, 카카오 로컬) — 아래 "주소로 경로 만들기" |
+| ✔ | GET | `/route-planner/candidates?originLat=&originLng=&destinationLat=&destinationLng=` | 대중교통 경로 후보 (#105, ODsay). DB에 저장하지 않고, 같은 구역(100m 격자)의 출발·도착은 메모리에 24시간 둔다 |
+| ✔ | POST | `/route-planner/routes` | 고른 후보로 경로 + 노선·정류장 + 구간을 한 번에 생성 → `201`, 응답은 경로 상세 |
 | ✔ | POST | `/transit-lines` | 노선 수동 등록 (`mode`, `name`, `stdgCd?`, `externalId?`, `hasRealtimeApi`) |
 | ✔ | GET | `/transit-lines/search?mode=BUS&keyword=` | 노선 검색 (구간 등록 시 자동완성용, `mode` 생략 가능) |
 | ✔ | POST | `/transit-stops` | 정류장/역 수동 등록 |
@@ -57,6 +61,54 @@
 | ✔ | GET | `/traffic-signals/nearby?lat=&lng=&radiusM=` | 근처 교차로 |
 | ✔ | GET | `/traffic-signals/{id}/cycles` | 그 교차로의 신호 주기 행 전부 (출처 무관, 아래 "신호 주기") |
 | ✔ | PUT | `/traffic-signals/{id}/cycles` | 사용자 관측(`USER_OBSERVED`) 주기 행 전체 교체 (#78) |
+
+### 주소로 경로 만들기 (#105)
+출발·도착을 주소나 장소 이름으로 고르고, 대중교통 경로 후보 중 하나를 골라 경로를 한 번에 만든다. 제공자·ID
+네임스페이스·한도는 [ADR 0004](./adr/0004-route-planner-kakao-odsay.md).
+
+1. `GET /places?query=동탄역` — 카카오 주소 검색, 0건이면 키워드(장소) 검색. 결과는 카카오 순서(정확도순)
+   ```json
+   [ { "name": "동탄역", "address": "…", "roadAddress": "…", "category": "교통,수송 > …", "lat": 37.2, "lng": 127.09, "kind": "PLACE" } ]
+   ```
+   `kind`는 `ADDRESS`(주소 검색) / `PLACE`(키워드 검색). `query`가 비었거나 100자를 넘으면 `400`
+2. `GET /route-planner/candidates?originLat=&originLng=&destinationLat=&destinationLng=` — ODsay를 **한 번** 부른다
+   (Basic 일 30회. 데스크톱은 버튼으로만 부른다). 출발·도착이 각각 같은 **구역**(`wio.odsay.cache-cell-m`, 기본 100m 격자)에
+   있으면 backend가 성공한 결과를 메모리에 `wio.odsay.cache-ttl`(기본 24시간) 동안 두고 ODsay를 다시 부르지 않는다.
+   빌려 쓴 결과의 첫·마지막 도보 거리·시간은 처음 찾은 점 기준이라 칸 크기만큼 어긋날 수 있다(도보 시작·끝 좌표는 이번 요청 값).
+   오류는 담지 않는다. backend를 다시 띄우면 비워진다
+   ```json
+   { "candidates": [
+       { "index": 0, "totalTimeSec": 900, "totalWalkM": 486, "transfers": 0, "fare": 1400,
+         "summary": "도보 → 수도권 2호선 → 도보",
+         "legs": [
+           { "legType": "WALK", "startLat": …, "startLng": …, "endLat": …, "endLng": …, "plannedDistanceM": 165, "plannedTravelSec": 120 },
+           { "legType": "TRANSIT", "mode": "SUBWAY", "plannedTravelSec": 480, "stationCount": 4,
+             "line": { "name": "수도권 2호선", "stdgCd": "ODSAY-SUBWAY", "externalId": "2" },
+             "boardStop": { "name": "선릉", "lat": 37.504577, "lng": 127.049271, "stdgCd": "ODSAY-SUBWAY", "externalId": "220" },
+             "alightStop": { … } },
+           { "legType": "WALK", … } ] } ],
+     "excludedCount": 0 }
+   ```
+   - `legs`는 구간 교체 규칙을 지킨다(WALK로 시작·끝, 번갈아). 같은 역 환승처럼 ODsay가 도보를 빼거나 거리 0으로 준
+     자리에는 거리 없는 WALK가 들어간다. 도보 끝점은 이웃 정류장 좌표(처음·끝은 요청한 출발·도착)다
+   - 좌표·ID·차내 시간이 빠졌거나 시외 교통이 섞인 경로는 지어내지 않고 빼서 `excludedCount`로 센다
+   - `totalTimeSec`은 ODsay 총 소요(대기 포함)라 구간 시간의 합과 다를 수 있다. `plannedTravelSec`은 TRANSIT이면 차내
+     시간, WALK면 ODsay 도보 시간(표시용, 저장하지 않는다)
+   - 두 지점으로 경로를 만들 수 없으면 `422`(700m 이내, 정류장 없음, 도시 간 이동), ODsay 오류는 `502`, 키 미설정은 `503`
+3. `POST /route-planner/routes` — 고른 후보의 `legs`를 그대로 돌려보낸다. 서버는 ODsay를 다시 부르지 않는다
+   ```json
+   { "name": "평일 출근", "direction": "TO_WORK",
+     "origin": { "lat": 37.2, "lng": 127.09 }, "destination": { "lat": 37.49, "lng": 127.1 },
+     "defaultTargetArrivalTime": "09:00", "defaultTargetDayTypes": ["WEEKDAY"],
+     "candidate": { "legs": [ … ] } }
+   ```
+   - 경로 필드는 `POST /commute-routes`와 같다. 응답(`201`)은 `GET /commute-routes/{id}`와 같은 상세
+   - 한 트랜잭션에서 노선·정류장을 `(mode, stdgCd, externalId)`로 찾거나 만들고(**이미 있는 행은 고치지 않는다**),
+     경로를 만들고, 구간 교체(`PUT …/legs`)와 같은 규칙으로 구간을 넣는다. 하나라도 실패하면 아무것도 남지 않는다
+   - 키는 ODsay 네임스페이스(`ODSAY-P{n}`, `ODSAY`, `ODSAY-SUBWAY`, GTX-A 시드 `GTX-A`/`L09`)만 받는다. 그 밖(예: TAGO
+     `cityCode`)이면 `400`. `GTX-A` 네임스페이스는 시드에 있는 역에만 붙고, 시드에 없는 ID면 만들지 않고 `400`.
+     새 노선은 `hasRealtimeApi=false`라 실시간 폴링 대상이 아니다
+   - `signalCrossings`는 만들지 않는다 — 필요하면 구간 편집에서 붙인다
 
 ### 신호 주기 (#78)
 실시간 신호가 없는 교차로(지금은 전부, #30)의 보행 대기는 주기 모델 `E[W] = R²/(2C)`로 계산한다
@@ -486,7 +538,7 @@ Analytics 내부 API(`analytics-service:/internal/recommend`)에 위임하는 �
 
 | 상태 | Method | Path | 설명 |
 |---|---|---|---|
-| ✔ | GET | `/admin/ops/external-apis` | 외부 API(TAGO/KLID) 호출 집계와 일 한도 사용률, 폴링·보관 배치 상태 |
+| ✔ | GET | `/admin/ops/external-apis` | 외부 API(TAGO/KLID/카카오/ODsay) 호출 집계와 일 한도 사용률, 폴링·보관 배치 상태 |
 
 같은 `X-Api-Token`으로 보호된다(없거나 틀리면 `401`). Actuator 메트릭 엔드포인트는 인증 없이 열리므로 노출하지 않고
 이 API로만 본다. 집계는 서버 메모리에만 있어 **재시작하면 비어 시작한다** — `collectingSince`가 그 시각이다.
@@ -519,7 +571,9 @@ Analytics 내부 API(`analytics-service:/internal/recommend`)에 위임하는 �
 - 오늘 = KST 자정부터, 최근 1시간 = 분 단위 60칸(지금 분 포함, 59~60분). 호출이 없는 창은 `failureRate`·`p50Ms`·`p95Ms`가 빠진다
 - p50/p95는 로그 눈금 히스토그램(칸 폭 약 9%)의 nearest-rank 값을 관측 최소·최대로 자른 것이다
 - `ops`에는 이 앱이 부르는 op가 호출 전에도 0으로 나오고, 그 밖에 기록된 op가 뒤에 붙는다
-- `quota.dailyLimit`은 op별 설정값(`wio.tago.daily-limit` 1,000 / `wio.klid.daily-limit` 5,000, `…-overrides.<op>`로 덮어쓰기).
+- `sources`는 `tago`, `klid`, `kakao`(op `search/address`, `search/keyword`), `odsay`(op `searchPubTransPathT`) 순이다 (#105)
+- `quota.dailyLimit`은 op별 설정값(`wio.tago.daily-limit` 1,000 / `wio.klid.daily-limit` 5,000, `…-overrides.<op>`로 덮어쓰기,
+  `wio.kakao.daily-limit` 100,000 / `wio.odsay.daily-limit` 30).
   `usageRate`는 1을 넘을 수 있다. 사용률은 보여 주기만 하고 호출을 막지 않는다
 - `polling.lastRun.result`는 사이클이 예외 없이 끝났으면 `SUCCESS`이고, 일부 도시/지자체 실패는 `failedCodes`로 따로 보인다.
   `lastRun`이 없으면 재시작 뒤 아직 실행되지 않았다

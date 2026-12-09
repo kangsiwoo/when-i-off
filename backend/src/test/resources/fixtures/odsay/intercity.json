@@ -1,0 +1,37 @@
+{
+  "result": {
+    "searchType": 1,
+    "busCount": 1,
+    "trainCount": 1,
+    "airCount": 0,
+    "mixedCount": 0,
+    "path": [
+      {
+        "pathType": 11,
+        "info": {
+          "totalTime": 150,
+          "totalPayment": 23700,
+          "transitCount": 1,
+          "firstStartStation": "서울",
+          "lastEndStation": "부산",
+          "totalDistance": 397000
+        },
+        "subPath": [
+          {
+            "trafficType": 4,
+            "trainType": 1,
+            "distance": 397000,
+            "sectionTime": 150,
+            "payment": 23700,
+            "startName": "서울",
+            "endName": "부산",
+            "startX": 126.970633,
+            "startY": 37.554678,
+            "endX": 129.04154,
+            "endY": 35.115225
+          }
+        ]
+      }
+    ]
+  }
+}

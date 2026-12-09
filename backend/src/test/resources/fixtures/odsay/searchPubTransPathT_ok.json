@@ -1,0 +1,776 @@
+{
+  "result": {
+    "searchType": 0,
+    "outTrafficCheck": 0,
+    "busCount": 10,
+    "subwayCount": 1,
+    "subwayBusCount": 1,
+    "pointDistance": 4732,
+    "startRadius": 700,
+    "endRadius": 700,
+    "path": [
+      {
+        "pathType": 1,
+        "info": {
+          "trafficDistance": 4700,
+          "totalWalk": 486,
+          "totalTime": 15,
+          "payment": 1400,
+          "busTransitCount": 0,
+          "subwayTransitCount": 1,
+          "mapObj": "2:2:220:216",
+          "firstStartStation": "선릉",
+          "lastEndStation": "잠실",
+          "totalStationCount": 4,
+          "busStationCount": 0,
+          "subwayStationCount": 4,
+          "totalDistance": 5186,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 5
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 165,
+            "sectionTime": 2
+          },
+          {
+            "trafficType": 1,
+            "distance": 4700,
+            "sectionTime": 8,
+            "stationCount": 4,
+            "lane": [
+              {
+                "name": "수도권 2호선",
+                "subwayCode": 2,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 5,
+            "startName": "선릉",
+            "startX": 127.049271,
+            "startY": 37.504577,
+            "endName": "잠실",
+            "endX": 127.100164,
+            "endY": 37.513346,
+            "way": "잠실",
+            "wayCode": 1,
+            "door": "null",
+            "startID": 220,
+            "endID": 216,
+            "startExitNo": "10",
+            "startExitX": 127.0498520542646,
+            "startExitY": 37.50501673853626,
+            "endExitNo": "9",
+            "endExitX": 127.10435997629716,
+            "endExitY": 37.514930148975324,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 220,
+                  "stationName": "선릉",
+                  "x": "127.049281",
+                  "y": "37.504585"
+                },
+                {
+                  "index": 1,
+                  "stationID": 219,
+                  "stationName": "삼성",
+                  "x": "127.063186",
+                  "y": "37.508872"
+                },
+                {
+                  "index": 2,
+                  "stationID": 218,
+                  "stationName": "종합운동장",
+                  "x": "127.073674",
+                  "y": "37.511037"
+                },
+                {
+                  "index": 3,
+                  "stationID": 217,
+                  "stationName": "잠실새내",
+                  "x": "127.086893",
+                  "y": "37.511574"
+                },
+                {
+                  "index": 4,
+                  "stationID": 216,
+                  "stationName": "잠실",
+                  "x": "127.100171",
+                  "y": "37.51335"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 321,
+            "sectionTime": 5
+          }
+        ]
+      },
+      {
+        "pathType": 2,
+        "info": {
+          "trafficDistance": 4831,
+          "totalWalk": 233,
+          "totalTime": 22,
+          "payment": 1500,
+          "busTransitCount": 1,
+          "subwayTransitCount": 0,
+          "mapObj": "1435:1:63:72",
+          "firstStartStation": "선릉역",
+          "lastEndStation": "잠실역1번.11번출구",
+          "totalStationCount": 9,
+          "busStationCount": 9,
+          "subwayStationCount": 0,
+          "totalDistance": 5064,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 12
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 98,
+            "sectionTime": 1
+          },
+          {
+            "trafficType": 2,
+            "distance": 4831,
+            "sectionTime": 19,
+            "stationCount": 9,
+            "lane": [
+              {
+                "busNo": "341",
+                "type": 11,
+                "busID": 1435,
+                "busLocalBlID": "100100056",
+                "busCityCode": 1000,
+                "busProviderCode": 4
+              }
+            ],
+            "intervalTime": 12,
+            "startName": "선릉역",
+            "startX": 127.050322,
+            "startY": 37.50463,
+            "endName": "잠실역1번.11번출구",
+            "endX": 127.102927,
+            "endY": 37.514034,
+            "startID": 107264,
+            "startStationCityCode": 1000,
+            "startStationProviderCode": 4,
+            "startLocalStationID": "122000156",
+            "startArsID": "23-259",
+            "endID": 163084,
+            "endStationCityCode": 1000,
+            "endStationProviderCode": 4,
+            "endLocalStationID": "123000045",
+            "endArsID": "24-134",
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 107264,
+                  "stationName": "선릉역",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "122000156",
+                  "arsID": "23-259",
+                  "x": "127.050322",
+                  "y": "37.50463",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 1,
+                  "stationID": 107477,
+                  "stationName": "포스코빌딩",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "122000157",
+                  "arsID": "23-260",
+                  "x": "127.054794",
+                  "y": "37.506054",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 2,
+                  "stationID": 107791,
+                  "stationName": "한국무역센터.삼성역",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "122000148",
+                  "arsID": "23-251",
+                  "x": "127.06062",
+                  "y": "37.50783",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 3,
+                  "stationID": 167028,
+                  "stationName": "강남경찰서.강남운전면허시험장",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "122000356",
+                  "arsID": "23-473",
+                  "x": "127.066152",
+                  "y": "37.509541",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 4,
+                  "stationID": 108195,
+                  "stationName": "잠실종합운동장",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000065",
+                  "arsID": "24-154",
+                  "x": "127.07261",
+                  "y": "37.510511",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 5,
+                  "stationID": 108430,
+                  "stationName": "종합운동장사거리",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000068",
+                  "arsID": "24-157",
+                  "x": "127.079259",
+                  "y": "37.511617",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 6,
+                  "stationID": 108572,
+                  "stationName": "잠실새내역4번출구",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000069",
+                  "arsID": "24-158",
+                  "x": "127.084373",
+                  "y": "37.511441",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 7,
+                  "stationID": 108757,
+                  "stationName": "잠실트리지움아파트앞",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000056",
+                  "arsID": "24-145",
+                  "x": "127.091306",
+                  "y": "37.511539",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 8,
+                  "stationID": 108908,
+                  "stationName": "잠실역.롯데월드",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000057",
+                  "arsID": "24-146",
+                  "x": "127.098172",
+                  "y": "37.512511",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 9,
+                  "stationID": 163084,
+                  "stationName": "잠실역1번.11번출구",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000045",
+                  "arsID": "24-134",
+                  "x": "127.102927",
+                  "y": "37.514034",
+                  "isNonStop": "N"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 135,
+            "sectionTime": 2
+          }
+        ]
+      },
+      {
+        "pathType": 2,
+        "info": {
+          "trafficDistance": 4691,
+          "totalWalk": 435,
+          "totalTime": 21,
+          "payment": 2800,
+          "busTransitCount": 1,
+          "subwayTransitCount": 0,
+          "mapObj": "18523:1:88:95",
+          "firstStartStation": "선릉역",
+          "lastEndStation": "잠실역",
+          "totalStationCount": 7,
+          "busStationCount": 7,
+          "subwayStationCount": 0,
+          "totalDistance": 5126,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 20
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 98,
+            "sectionTime": 1
+          },
+          {
+            "trafficType": 2,
+            "distance": 4691,
+            "sectionTime": 15,
+            "stationCount": 7,
+            "lane": [
+              {
+                "busNo": "2000",
+                "type": 4,
+                "busID": 18523,
+                "busLocalBlID": "222000075",
+                "busCityCode": 1120,
+                "busProviderCode": 2
+              },
+              {
+                "busNo": "1700",
+                "type": 4,
+                "busID": 18522,
+                "busLocalBlID": "222000073",
+                "busCityCode": 1120,
+                "busProviderCode": 2
+              },
+              {
+                "busNo": "7007",
+                "type": 4,
+                "busID": 18553,
+                "busLocalBlID": "222000076",
+                "busCityCode": 1120,
+                "busProviderCode": 2
+              }
+            ],
+            "intervalTime": 20,
+            "startName": "선릉역",
+            "startX": 127.050322,
+            "startY": 37.50463,
+            "endName": "잠실역",
+            "endX": 127.099091,
+            "endY": 37.515068,
+            "startID": 107264,
+            "startStationCityCode": 1120,
+            "startStationProviderCode": 2,
+            "startLocalStationID": "122000156",
+            "startArsID": "91-046",
+            "endID": 197901,
+            "endStationCityCode": 1120,
+            "endStationProviderCode": 2,
+            "endLocalStationID": "123000511",
+            "endArsID": "92-015",
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 107264,
+                  "stationName": "선릉역",
+                  "stationCityCode": 1120,
+                  "stationProviderCode": 2,
+                  "localStationID": "122000156",
+                  "arsID": "91-046",
+                  "x": "127.050322",
+                  "y": "37.50463",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 1,
+                  "stationID": 107477,
+                  "stationName": "포스코빌딩",
+                  "stationCityCode": 1120,
+                  "stationProviderCode": 2,
+                  "localStationID": "122000157",
+                  "arsID": "91-062",
+                  "x": "127.054794",
+                  "y": "37.506054",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 2,
+                  "stationID": 107791,
+                  "stationName": "한국무역센터.삼성역",
+                  "stationCityCode": 1120,
+                  "stationProviderCode": 2,
+                  "localStationID": "122000148",
+                  "arsID": "91-156",
+                  "x": "127.06062",
+                  "y": "37.50783",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 3,
+                  "stationID": 107961,
+                  "stationName": "강남경찰서.강남운전면허시험장",
+                  "stationCityCode": 1120,
+                  "stationProviderCode": 2,
+                  "localStationID": "122000140",
+                  "arsID": "91-090",
+                  "x": "127.067144",
+                  "y": "37.509792",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 4,
+                  "stationID": 108195,
+                  "stationName": "잠실종합운동장",
+                  "stationCityCode": 1120,
+                  "stationProviderCode": 2,
+                  "localStationID": "123000065",
+                  "arsID": "92-001",
+                  "x": "127.07261",
+                  "y": "37.510511",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 5,
+                  "stationID": 108572,
+                  "stationName": "잠실새내역4번출구",
+                  "stationCityCode": 1120,
+                  "stationProviderCode": 2,
+                  "localStationID": "123000069",
+                  "arsID": "92-006",
+                  "x": "127.084373",
+                  "y": "37.511441",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 6,
+                  "stationID": 108757,
+                  "stationName": "잠실트리지움아파트앞",
+                  "stationCityCode": 1120,
+                  "stationProviderCode": 2,
+                  "localStationID": "123000056",
+                  "arsID": "92-008",
+                  "x": "127.091306",
+                  "y": "37.511539",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 7,
+                  "stationID": 197901,
+                  "stationName": "잠실역",
+                  "stationCityCode": 1120,
+                  "stationProviderCode": 2,
+                  "localStationID": "123000511",
+                  "arsID": "92-015",
+                  "x": "127.099091",
+                  "y": "37.515068",
+                  "isNonStop": "N"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 337,
+            "sectionTime": 5
+          }
+        ]
+      },
+      {
+        "pathType": 3,
+        "info": {
+          "trafficDistance": 6850,
+          "totalWalk": 580,
+          "totalTime": 36,
+          "payment": 1500,
+          "busTransitCount": 2,
+          "subwayTransitCount": 1,
+          "mapObj": "1073:1:10:11@9:2:927:931@1025:1:41:46",
+          "firstStartStation": "선릉역8번출구.선정릉",
+          "lastEndStation": "잠실역1번.11번출구",
+          "totalStationCount": 10,
+          "busStationCount": 6,
+          "subwayStationCount": 4,
+          "totalDistance": 7430,
+          "totalWalkTime": -1,
+          "checkIntervalTime": 100,
+          "checkIntervalTimeOverYn": "N",
+          "totalIntervalTime": 21
+        },
+        "subPath": [
+          {
+            "trafficType": 3,
+            "distance": 235,
+            "sectionTime": 4
+          },
+          {
+            "trafficType": 2,
+            "distance": 547,
+            "sectionTime": 6,
+            "stationCount": 1,
+            "lane": [
+              {
+                "busNo": "472",
+                "type": 11,
+                "busID": 1073,
+                "busLocalBlID": "100100075",
+                "busCityCode": 1000,
+                "busProviderCode": 4
+              }
+            ],
+            "intervalTime": 7,
+            "startName": "선릉역8번출구.선정릉",
+            "startX": 127.048345,
+            "startY": 37.506209,
+            "endName": "선정릉역.무형문화재전수회관",
+            "endX": 127.04424,
+            "endY": 37.509744,
+            "startID": 107209,
+            "startStationCityCode": 1000,
+            "startStationProviderCode": 4,
+            "startLocalStationID": "122000111",
+            "startArsID": "23-214",
+            "endID": 106972,
+            "endStationCityCode": 1000,
+            "endStationProviderCode": 4,
+            "endLocalStationID": "122000112",
+            "endArsID": "23-215",
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 107209,
+                  "stationName": "선릉역8번출구.선정릉",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "122000111",
+                  "arsID": "23-214",
+                  "x": "127.048345",
+                  "y": "37.506209",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 1,
+                  "stationID": 106972,
+                  "stationName": "선정릉역.무형문화재전수회관",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "122000112",
+                  "arsID": "23-215",
+                  "x": "127.04424",
+                  "y": "37.509744",
+                  "isNonStop": "N"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 85,
+            "sectionTime": 1
+          },
+          {
+            "trafficType": 1,
+            "distance": 4300,
+            "sectionTime": 10,
+            "stationCount": 4,
+            "lane": [
+              {
+                "name": "수도권 9호선",
+                "subwayCode": 9,
+                "subwayCityCode": 1000
+              }
+            ],
+            "intervalTime": 6,
+            "startName": "선정릉",
+            "startX": 127.043409,
+            "startY": 37.510134,
+            "endName": "삼전",
+            "endX": 127.087422,
+            "endY": 37.50449,
+            "way": "삼전",
+            "wayCode": 1,
+            "door": "null",
+            "startID": 927,
+            "endID": 931,
+            "startExitNo": "3",
+            "startExitX": 127.04454961028009,
+            "startExitY": 37.510365614635575,
+            "endExitNo": "4",
+            "endExitX": 127.08731795825962,
+            "endExitY": 37.504409942167506,
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 927,
+                  "stationName": "선정릉",
+                  "x": "127.043412",
+                  "y": "37.510138"
+                },
+                {
+                  "index": 1,
+                  "stationID": 928,
+                  "stationName": "삼성중앙",
+                  "x": "127.052932",
+                  "y": "37.512946"
+                },
+                {
+                  "index": 2,
+                  "stationID": 929,
+                  "stationName": "봉은사",
+                  "x": "127.06023",
+                  "y": "37.51425"
+                },
+                {
+                  "index": 3,
+                  "stationID": 930,
+                  "stationName": "종합운동장",
+                  "x": "127.076431",
+                  "y": "37.511372"
+                },
+                {
+                  "index": 4,
+                  "stationID": 931,
+                  "stationName": "삼전",
+                  "x": "127.087432",
+                  "y": "37.504491"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 125,
+            "sectionTime": 2
+          },
+          {
+            "trafficType": 2,
+            "distance": 2003,
+            "sectionTime": 11,
+            "stationCount": 5,
+            "lane": [
+              {
+                "busNo": "3315",
+                "type": 12,
+                "busID": 1025,
+                "busLocalBlID": "100100221",
+                "busCityCode": 1000,
+                "busProviderCode": 4
+              }
+            ],
+            "intervalTime": 8,
+            "startName": "삼전역.잠실현대아파트",
+            "startX": 127.087413,
+            "startY": 37.503364,
+            "endName": "잠실역1번.11번출구",
+            "endX": 127.102927,
+            "endY": 37.514034,
+            "startID": 108644,
+            "startStationCityCode": 1000,
+            "startStationProviderCode": 4,
+            "startLocalStationID": "123000084",
+            "startArsID": "24-173",
+            "endID": 163084,
+            "endStationCityCode": 1000,
+            "endStationProviderCode": 4,
+            "endLocalStationID": "123000045",
+            "endArsID": "24-134",
+            "passStopList": {
+              "stations": [
+                {
+                  "index": 0,
+                  "stationID": 108644,
+                  "stationName": "삼전역.잠실현대아파트",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000084",
+                  "arsID": "24-173",
+                  "x": "127.087413",
+                  "y": "37.503364",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 1,
+                  "stationID": 163072,
+                  "stationName": "삼전삼밭나루공원입구",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000083",
+                  "arsID": "24-172",
+                  "x": "127.089754",
+                  "y": "37.506139",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 2,
+                  "stationID": 108783,
+                  "stationName": "영동일고레이크팰리스앞",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000060",
+                  "arsID": "24-149",
+                  "x": "127.09213",
+                  "y": "37.508896",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 3,
+                  "stationID": 108799,
+                  "stationName": "갤러리아팰리스",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000058",
+                  "arsID": "24-147",
+                  "x": "127.093017",
+                  "y": "37.511264",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 4,
+                  "stationID": 108908,
+                  "stationName": "잠실역.롯데월드",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000057",
+                  "arsID": "24-146",
+                  "x": "127.098172",
+                  "y": "37.512511",
+                  "isNonStop": "N"
+                },
+                {
+                  "index": 5,
+                  "stationID": 163084,
+                  "stationName": "잠실역1번.11번출구",
+                  "stationCityCode": 1000,
+                  "stationProviderCode": 4,
+                  "localStationID": "123000045",
+                  "arsID": "24-134",
+                  "x": "127.102927",
+                  "y": "37.514034",
+                  "isNonStop": "N"
+                }
+              ]
+            }
+          },
+          {
+            "trafficType": 3,
+            "distance": 135,
+            "sectionTime": 2
+          }
+        ]
+      }
+    ]
+  }
+}

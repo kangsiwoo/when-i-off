@@ -31,7 +31,7 @@ class ExternalCallMetrics(
     ) {
         Timer
             .builder(METRIC)
-            .description("External API HTTP attempts (TAGO/KLID), one sample per attempt including retries")
+            .description("External API HTTP attempts (TAGO/KLID/Kakao/ODsay), one sample per attempt including retries")
             .tags("source", source.tag, "op", op, "outcome", outcome.tag)
             .register(meterRegistry)
             .record(duration)

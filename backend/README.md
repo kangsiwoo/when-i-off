@@ -60,6 +60,12 @@ cd backend
 | `wio.klid.connect-timeout` / `read-timeout` / `max-retries` / `retry-backoff` | | 5s / 20s / 2 / 500ms | KLID 클라이언트 |
 | `wio.tago.daily-limit` / `wio.klid.daily-limit` | `WIO_TAGO_DAILY_LIMIT` / `WIO_KLID_DAILY_LIMIT` | 1000 / 5000 | 오퍼레이션마다의 일 호출 한도. 운영 조회의 사용률 분모일 뿐 호출을 막지 않는다 (아래 "운영 메트릭") |
 | `wio.tago.daily-limit-overrides.<op>` / `wio.klid.daily-limit-overrides.<op>` | | 없음 | 일부 op만 한도가 다를 때 |
+| `wio.kakao.rest-api-key` | `KAKAO_REST_API_KEY` | 빈 문자열 | 카카오 로컬(주소·장소 검색, #105) REST API 키. 비면 `GET /places`만 503 |
+| `wio.kakao.connect-timeout` / `read-timeout` / `max-retries` / `retry-backoff` | | 3s / 5s / 1 / 300ms | 카카오 클라이언트 |
+| `wio.odsay.api-key` | `ODSAY_API_KEY` | 빈 문자열 | ODsay 대중교통 길찾기(경로 후보, #105) **서버** 키. 비면 `GET /route-planner/candidates`만 503. 호출하는 공인 IP를 ODsay 콘솔에 등록해야 한다 |
+| `wio.odsay.connect-timeout` / `read-timeout` / `max-retries` / `retry-backoff` | | 5s / 10s / 1 / 500ms | ODsay 클라이언트 |
+| `wio.odsay.cache-ttl` / `cache-max-entries` / `cache-cell-m` | `WIO_ODSAY_CACHE_TTL` / / `WIO_ODSAY_CACHE_CELL_M` | 24h / 200 / 100 | 경로 결과를 메모리에 두는 시간·최대 건수와 키 격자 칸 크기(m) — 출발·도착이 각각 같은 칸이면 같은 결과를 쓴다(한도 절약, `OdsayResultCache`). 시간이나 칸 크기를 0으로 두면 끈다 |
+| `wio.kakao.daily-limit` / `wio.odsay.daily-limit` | `WIO_KAKAO_DAILY_LIMIT` / `WIO_ODSAY_DAILY_LIMIT` | 100000 / 30 | 무료 일 한도(카카오는 API마다, ODsay Basic은 30회). 운영 조회의 사용률 분모일 뿐 호출을 막지 않는다 |
 | `logging.structured.format.console` | `WIO_LOG_FORMAT=json` | 텍스트 | `json`이면 ECS JSON 한 줄 로그 (아래 "운영 메트릭") |
 | `wio.polling.enabled` | | `false` | 실시간 폴링 스케줄러 on/off |
 | `wio.polling.interval-ms` | | 60000 | 폴링 간격 |
@@ -247,6 +253,40 @@ curl -sG "$B/ArvlInfoInqireService/getSttnAcctoSpcifyRouteBusArvlPrearngeInfoLis
 curl -sG "$B/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList" --data-urlencode "serviceKey=$K" \
   -d cityCode=31240 -d nodeId=GGB233001282 -d _type=json -d numOfRows=1000
 ```
+
+### 카카오 로컬·ODsay (주소로 경로 만들기, #105) — 2026-12-09 실 키로 확인
+결정과 ID 네임스페이스는 [ADR 0004](../docs/adr/0004-route-planner-kakao-odsay.md). fixture 출처는 ADR 0004 "테스트 fixture 출처".
+
+실측 결과 (동탄역롯데캐슬 → 코엑스, 영동대로 513, 동탄역):
+- GTX-A는 `trafficType` 1 + `subwayCode` 91, 노선 이름 `수도권 GTX-A`, 역 이름 `동탄`·`수서`(역 ID 9121·9118) — 시드 역과 정규화로 맞는다
+- 버스 `busProviderCode`/`stationProviderCode`: 경기 2(GBIS ID, 노선 `233…`·`234…`·`222…`), 서울 4(`100100…`), 강남 마을버스 10.
+  경기 버스가 서울 안에서 서는 정류장도 제공지역 2와 `121…`·`122…` 지역 ID로 온다 — 같은 정류장이 서울 버스로 오면 `ODSAY-P4`
+  행이 따로 생긴다
+- ODsay 오류는 HTTP 200 + `{"error":{"code":"-98","msg":…}}`(객체). 카카오 키 형식 오류는 401 `AccessDeniedError`이고
+  **메시지에 키를 그대로 돌려준다** — `ExternalHttpExecutor`가 응답 본문에서 키를 `[REDACTED]`로 가린다
+- 아직 확인하지 않은 것: 경기 버스 지역 ID가 TAGO `GGB` 뒤 값과 같은지(실시간 연결 후속 작업에서), 카카오 쿼터 초과(-10) 실제 상태
+
+1. 키 발급
+   - 카카오: [Kakao Developers](https://developers.kakao.com) 앱 → **REST API 키** → `KAKAO_REST_API_KEY`.
+     앱 관리에서 "카카오맵" 사용 설정을 켜야 로컬 API가 열린다(안 켜면 `NotAuthorizedError`로 502).
+     2026-07부터 무료 쿼터는 계정에서 **처음 카카오맵을 켠 앱**에만 있다
+   - ODsay: [ODsay LAB](https://lab.odsay.com) 애플리케이션 등록(Basic, 일 30회) → 서비스 플랫폼 **"서버"** 키 →
+     `ODSAY_API_KEY`. **backend가 나가는 공인 IP를 그 플랫폼에 등록한다**(최대 5개). 등록하지 않았거나 IP가 바뀌면
+     `[ApiKeyAuthFailed]`로 502가 난다. 집 회선처럼 IP가 바뀌는 곳에서 돌리면 다시 등록해야 한다
+2. 키를 출력하지 않고 한 번씩 불러 본다 (ODsay는 일 30회이니 아껴 쓴다)
+
+   ```bash
+   curl -sG "https://dapi.kakao.com/v2/local/search/keyword.json" -H "Authorization: KakaoAK $KAKAO_REST_API_KEY" \
+     --data-urlencode "query=동탄역" -d size=3 | python3 -m json.tool | head -40
+   curl -sG "https://api.odsay.com/v1/api/searchPubTransPathT" --data-urlencode "apiKey=$ODSAY_API_KEY" \
+     -d SX=127.0955 -d SY=37.2003 -d EX=127.1018 -d EY=37.4876 > /tmp/odsay.json; head -c 600 /tmp/odsay.json
+   ```
+3. ✔ 실 응답 fixture를 더했다 (위 실측 결과). 다시 확인할 때 볼 것:
+   - GTX-A가 `trafficType` 1 + `subwayCode` 91로 오는지, 역 이름이 시드(`동탄`·`구성`·`성남`·`수서`)와 정규화로 맞는지
+   - 경기 버스의 `busLocalBlID`·`localStationID`가 TAGO `routeId`/`nodeId`의 `GGB` 뒤 값과 같은지(실시간 연결 후속 작업의 근거)
+   - 오류 코드(-98 700m 이내, 3/4/5 정류장 없음)의 실제 HTTP 상태·봉투 모양
+   - 카카오 오류(키 틀림 -401, 쿼터 -10, 카카오맵 미사용 `NotAuthorizedError`)의 실제 상태 코드
+4. 데스크톱 "주소로 경로 만들기"로 실제 경로 하나를 만들고, iOS 앱에서 활성 경로로 보이는지 확인한다
 
 ### KLID(신호등)
 1. 키 인코딩: `.env`에는 포털의 **Decoding**/**Encoding** 키 중 아무거나 넣어도 된다. 클라이언트가

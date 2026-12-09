@@ -18,6 +18,8 @@ export type Level = "ok" | "warning" | "critical";
 export const SOURCE_LABEL: Record<string, string> = {
   tago: "TAGO (버스)",
   klid: "KLID (신호등)",
+  kakao: "카카오 로컬 (주소 검색)",
+  odsay: "ODsay (경로 검색)",
 };
 
 export const sourceLabel = (source: string) => SOURCE_LABEL[source] ?? source.toUpperCase();
