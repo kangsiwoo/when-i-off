@@ -260,7 +260,7 @@ class RealtimeLinkApiIT
                 requests.clear()
                 responses.clear()
                 responses[REGION] = { Fixtures.json("kakao/coord2regioncode_dongtan_station.json") }
-                responses["getCtyCodeList"] = { Fixtures.json("tago/getCtyCodeList_synthetic.json") }
+                responses["getCtyCodeList"] = { Fixtures.json("tago/getCtyCodeList_ok.json") }
                 responses["getRouteNoList"] = { Fixtures.json("tago/getRouteNoList_ok.json") }
                 responses["getRouteAcctoThrghSttnList"] = { Fixtures.json("tago/getRouteAcctoThrghSttnList_ok.json") }
             }

@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "1211010100",
+      "address_name": "전남광주통합특별시 목포시 용당동",
+      "region_1depth_name": "전남광주통합특별시",
+      "region_2depth_name": "목포시",
+      "region_3depth_name": "용당동",
+      "region_4depth_name": "",
+      "x": 126.39788668556287,
+      "y": 34.803584233288035
+    },
+    {
+      "region_type": "H",
+      "code": "1211051000",
+      "address_name": "전남광주통합특별시 목포시 용당1동",
+      "region_1depth_name": "전남광주통합특별시",
+      "region_2depth_name": "목포시",
+      "region_3depth_name": "용당1동",
+      "region_4depth_name": "",
+      "x": 126.39171463968421,
+      "y": 34.80594764362475
+    }
+  ]
+}

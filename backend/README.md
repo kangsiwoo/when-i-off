@@ -288,23 +288,22 @@ curl -sG "$B/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList" --data-urle
    - 카카오 오류(키 틀림 -401, 쿼터 -10, 카카오맵 미사용 `NotAuthorizedError`)의 실제 상태 코드
 4. 데스크톱 "주소로 경로 만들기"로 실제 경로 하나를 만들고, iOS 앱에서 활성 경로로 보이는지 확인한다
 
-### 실시간 연결 (플래너 버스 → TAGO, #107) — 키 재발급 뒤 확인
+### 실시간 연결 (플래너 버스 → TAGO, #107) — 2026-12-09 실 키로 확인
 설계는 [ADR 0004 "후속"](../docs/adr/0004-route-planner-kakao-odsay.md), API는 [API.md](../docs/API.md) "플래너 버스 구간을 TAGO에 잇기".
-카카오 `coord2regioncode`는 2026-12-09 실 응답으로 확인했다(법정동 `B`/행정동 `H`, 구가 있는 시는 `화성시 동탄구`처럼 한
-이름, 세종은 시군구가 빈 문자열, 서비스 지역 밖은 `{"code":-2,…}`). TAGO는 `.env`의 키가 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`(30)라
-아직 실제로 잇지 못했다.
 
-1. 공공데이터포털에서 TAGO 버스노선정보(`15098529`)·버스도착정보(`15098530`) 활용신청 상태를 보고, 키를 다시 받아
-   `TAGO_BUS_API`에 넣는다(값은 출력하지 않는다)
-2. 도시 목록을 실제로 받아 fixture를 교체한다 — 지금 `tago/getCtyCodeList_synthetic.json`은 합성이다
+- 카카오 `coord2regioncode`: 법정동 `B`/행정동 `H`. 구가 있는 시는 `화성시 동탄구`처럼 한 이름, 세종은 시군구가 빈 문자열,
+  서비스 지역 밖은 `{"code":-2,…}`. **전남·광주는 `전남광주통합특별시`로 온다** — 목포도 `전남광주통합특별시 | 목포시`
+- TAGO `getCtyCodeList`: 138개, `citycode`는 숫자. `대전광역시/계룡시`·`원주시/횡성군`처럼 묶인 이름이 있고 서울·강원 고성군은 없다
+- `.env`의 `TAGO_BUS_API`가 자리표시 값(`.env.example` 그대로)이면 TAGO가 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`(30)로
+  거절한다. 키는 공공데이터포털 마이페이지 → 활용신청 현황 → 승인된 TAGO 항목의 일반 인증키(계정 키라 KLID와 같은 값)
 
-   ```bash
-   curl -sG https://apis.data.go.kr/1613000/BusRouteInfoInqireService/getCtyCodeList \
-     --data-urlencode "serviceKey=$TAGO_BUS_API" -d _type=json > /tmp/tago-cities.json; head -c 400 /tmp/tago-cities.json
-   ```
-   볼 것: 이름이 `화성시`·`광주광역시`·`세종특별시`처럼 오는지(이름 매칭 규칙의 전제), 같은 이름(고성군) 처리
-3. 경기 버스가 있는 플래너 경로에서 "실시간 연결"을 누른다. 결과의 거리(m)가 수십 m인지, 고른 TAGO 정류장 ID 끝이
-   ODsay 지역 ID와 같은지(`transit_stops`의 `ODSAY-P2` 행과 비교) 본다
+다시 확인할 때(도시 목록이 바뀌었는지):
+
+```bash
+curl -sG https://apis.data.go.kr/1613000/BusRouteInfoInqireService/getCtyCodeList \
+  --data-urlencode "serviceKey=$TAGO_BUS_API" -d _type=json -d numOfRows=1000 > /tmp/tago-cities.json
+python3 -c 'import json;d=json.load(open("/tmp/tago-cities.json"));print(d["response"]["header"])'
+```
 
 ### KLID(신호등)
 1. 키 인코딩: `.env`에는 포털의 **Decoding**/**Encoding** 키 중 아무거나 넣어도 된다. 클라이언트가

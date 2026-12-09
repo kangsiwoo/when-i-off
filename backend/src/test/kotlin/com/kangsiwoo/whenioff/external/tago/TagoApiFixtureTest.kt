@@ -66,13 +66,17 @@ class TagoApiFixtureTest {
 
     @Test
     fun `getCtyCodeList maps numeric city codes to strings`() {
-        // 합성 fixture(포털 명세 형식) — 실 키를 받으면 실 응답으로 바꾼다 (#107)
-        server.enqueue(Fixtures.json("tago/getCtyCodeList_synthetic.json"))
+        // 2026-12-09 실 응답 (#107). citycode는 JSON 숫자로 온다
+        server.enqueue(Fixtures.json("tago/getCtyCodeList_ok.json"))
 
         val cities = routeApi.getCtyCodeList()
 
+        assertEquals(138, cities.size)
         assertTrue(TagoCity("23", "인천광역시") in cities)
         assertTrue(TagoCity("31240", "화성시") in cities)
+        // 두 지역을 한 도시로 묶은 이름이 있다
+        assertTrue(TagoCity("25", "대전광역시/계룡시") in cities)
+        assertTrue(cities.none { it.cityName.startsWith("서울") })
         assertTrue(
             server
                 .takeRequest()
