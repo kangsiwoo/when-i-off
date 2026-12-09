@@ -28,6 +28,8 @@ iOS 앱은 그 경로를 다른 경로와 똑같이 활성 경로로 본다.
 `GET /route-planner/candidates`는 ODsay를 한 번 부르고 결과를 구간 초안(`legs`)으로 바꿔 돌려줄 뿐 저장하지 않는다.
 사용자가 고른 후보의 `legs`를 클라이언트가 `POST /route-planner/routes`의 `candidate.legs`로 그대로 돌려보내면 서버는
 ODsay를 다시 부르지 않고 그 초안으로 경로를 만든다. ODsay Basic이 **일 30회**라 같은 검색을 다시 부르지 않기 위해서다.
+같은 이유로 backend는 같은 출발·도착의 성공한 ODsay 결과를 **메모리에만** 24시간(최대 200건) 둔다(`OdsayResultCache`).
+DB에 두지 않는 것은 ODsay 약관이 결과 저장을 제한하고(4.5.10) 노선 개편으로 결과가 바뀌기 때문이다 — 재기동하면 비워져도 된다.
 
 클라이언트가 보낸 초안은 믿지 않는다:
 - 노선·정류장 키가 아래 네임스페이스 밖이면 400 (예: TAGO `cityCode`로 바꿔 보내 폴링 대상 노선을 만들거나 기존 TAGO

@@ -97,6 +97,9 @@ data class WioProperties(
         val maxRetries: Int = 1,
         val retryBackoff: Duration = Duration.ofMillis(500),
         val dailyLimit: Long = 30,
+        /** 같은 출발·도착의 경로 결과를 메모리에 두는 시간. 0이면 캐시하지 않는다 (`OdsayResultCache`). */
+        val cacheTtl: Duration = Duration.ofHours(24),
+        val cacheMaxEntries: Int = 200,
     )
 
     data class Polling(

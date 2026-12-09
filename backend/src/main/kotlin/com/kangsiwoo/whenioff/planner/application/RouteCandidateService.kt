@@ -15,6 +15,7 @@ private val log = KotlinLogging.logger {}
 /**
  * 좌표 두 개 → 경로 후보 (#105). ODsay를 한 번 부르고 결과를 구간 초안으로 바꾼다. 저장하지 않는다 — 고른 후보는
  * 클라이언트가 `POST /route-planner/routes`로 돌려보낸다(ODsay Basic은 일 30회라 같은 검색을 다시 부르지 않게).
+ * 같은 출발·도착은 [OdsayResultCache]가 메모리에 둔 결과를 쓴다(기본 24시간).
  *
  * DB 트랜잭션 안에서 외부 API를 부르지 않는다. GTX-A 시드 역은 호출 전에 읽는다.
  */
@@ -22,6 +23,7 @@ private val log = KotlinLogging.logger {}
 class RouteCandidateService(
     private val odsay: OdsayClient,
     private val stopRepository: TransitStopRepository,
+    private val cache: OdsayResultCache,
 ) {
     fun candidates(
         originLat: Double,
@@ -33,7 +35,10 @@ class RouteCandidateService(
         val destination = point("destination", destinationLat, destinationLng)
         val gtxStations = seededGtxStations()
 
-        val result = odsay.searchPubTransPathT(origin.lat, origin.lng, destination.lat, destination.lng)
+        val result =
+            cache.getOrFetch(origin, destination) {
+                odsay.searchPubTransPathT(origin.lat, origin.lng, destination.lat, destination.lng)
+            }
         if (result.searchType != null && result.searchType != IN_CITY) {
             throw UnplannableRouteException(
                 "도시 간 이동(열차·고속버스·시외버스·항공)이 필요한 거리라 경로 후보를 만들 수 없습니다.",

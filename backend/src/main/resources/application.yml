@@ -83,6 +83,9 @@ wio:
     retry-backoff: 500ms
     # Basic(무료) 일 30회 (2026-08-20부터). 운영 조회의 사용률 분모일 뿐 호출을 막지 않는다
     daily-limit: ${WIO_ODSAY_DAILY_LIMIT:30}
+    # 같은 출발·도착의 경로 결과를 메모리에 둔다(한도 절약). 0s면 끈다
+    cache-ttl: ${WIO_ODSAY_CACHE_TTL:24h}
+    cache-max-entries: 200
   polling:
     enabled: false
     interval-ms: 60000

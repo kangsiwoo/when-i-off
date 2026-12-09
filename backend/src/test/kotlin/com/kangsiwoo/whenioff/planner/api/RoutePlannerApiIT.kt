@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.kangsiwoo.whenioff.common.auth.ApiTokenFilter
 import com.kangsiwoo.whenioff.common.config.WioProperties
+import com.kangsiwoo.whenioff.planner.application.OdsayResultCache
 import com.kangsiwoo.whenioff.polling.PollingCycleService
 import com.kangsiwoo.whenioff.support.Fixtures
 import okhttp3.mockwebserver.Dispatcher
@@ -45,11 +46,14 @@ class RoutePlannerApiIT
         private val jdbcTemplate: JdbcTemplate,
         private val properties: WioProperties,
         private val pollingCycleService: PollingCycleService,
+        private val odsayCache: OdsayResultCache,
     ) {
         @BeforeEach
         fun cleanUp() {
             jdbcTemplate.execute("TRUNCATE commute_routes, transit_lines, transit_stops, traffic_signals CASCADE")
             dispatcher.reset()
+            // 테스트마다 같은 좌표에 다른 fixture를 쓰므로 캐시를 비운다
+            odsayCache.clear()
         }
 
         // ---- 주소 검색 ----
@@ -135,6 +139,27 @@ class RoutePlannerApiIT
             assertEquals("$DEST_LNG", url.queryParameter("EX"))
             assertEquals("$DEST_LAT", url.queryParameter("EY"))
             assertEquals(ODSAY_KEY, url.queryParameter("apiKey"))
+        }
+
+        @Test
+        fun `the same origin and destination is served from the cache without calling ODsay again`() {
+            dispatcher.responses[ODSAY] = { Fixtures.json("odsay/searchPubTransPathT_ok.json") }
+
+            candidates().andExpect(status().isOk).andExpect(jsonPath("$.candidates.length()").value(4))
+            candidates().andExpect(status().isOk).andExpect(jsonPath("$.candidates.length()").value(4))
+
+            assertEquals(1, dispatcher.requests.size)
+        }
+
+        @Test
+        fun `a failed search is not cached`() {
+            dispatcher.responses[ODSAY] = { Fixtures.json("odsay/error_auth_failed.json") }
+            candidates().andExpect(status().isBadGateway)
+
+            dispatcher.responses[ODSAY] = { Fixtures.json("odsay/searchPubTransPathT_ok.json") }
+            candidates().andExpect(status().isOk)
+
+            assertEquals(2, dispatcher.requests.size)
         }
 
         @Test
