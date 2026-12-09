@@ -25,7 +25,7 @@ class KakaoExceptionAdvice {
     @ExceptionHandler(KakaoException::class)
     fun handleKakao(e: KakaoException): ProblemDetail {
         log.warn(e) { "Kakao upstream failure" }
-        return problem(HttpStatus.BAD_GATEWAY, "Bad Gateway", "카카오 주소 검색이 실패했습니다: ${e.message}").apply {
+        return problem(HttpStatus.BAD_GATEWAY, "Bad Gateway", "카카오 로컬 API가 실패했습니다: ${e.message}").apply {
             when (e) {
                 is KakaoApiException -> setProperty("kakaoErrorCode", e.code)
                 is KakaoGatewayException -> setProperty("kakaoErrorCode", "HTTP${e.status}")

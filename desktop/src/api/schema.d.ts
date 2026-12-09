@@ -148,6 +148,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/commute-routes/{id}/realtime-link": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["linkRealtime"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/commute-routes/{routeId}/recommendation": {
     parameters: {
       query?: never;
@@ -732,6 +748,12 @@ export interface components {
       travelTimeRows: components["schemas"]["TravelTimeCalibrationRowResponse"][];
       walkingProfile?: components["schemas"]["WalkingProfileResponse"] | null;
     };
+    LinkedStopResponse: {
+      /** Format: int32 */
+      distanceM: number;
+      name: string;
+      nodeId: string;
+    };
     NextDeparturesResponse: {
       departures: components["schemas"]["ScheduledDepartureResponse"][];
       directionCode: string;
@@ -821,6 +843,33 @@ export interface components {
       usageRate: number;
       /** Format: int64 */
       used: number;
+    };
+    RealtimeLinkLegResponse: {
+      alightStop?: components["schemas"]["LinkedStopResponse"] | null;
+      boardStop?: components["schemas"]["LinkedStopResponse"] | null;
+      cityCode?: string | null;
+      /** Format: int64 */
+      legId: number;
+      lineName: string;
+      message: string;
+      routeId?: string | null;
+      /** Format: int32 */
+      seqOrder: number;
+      /** @enum {string} */
+      status:
+        | "LINKED"
+        | "ALREADY_LINKED"
+        | "NOT_PLANNER_LINE"
+        | "NOT_COVERED"
+        | "ROUTE_NOT_FOUND"
+        | "STOPS_NOT_MATCHED";
+    };
+    RealtimeLinkResponse: {
+      legs: components["schemas"]["RealtimeLinkLegResponse"][];
+      /** Format: int32 */
+      linked: number;
+      /** Format: int64 */
+      routeId: number;
     };
     RecommendationEvaluationResponse: {
       /** Format: date-time */
@@ -1479,6 +1528,28 @@ export interface operations {
         };
         content: {
           "*/*": components["schemas"]["CommuteRouteDetailResponse"];
+        };
+      };
+    };
+  };
+  linkRealtime: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["RealtimeLinkResponse"];
         };
       };
     };
