@@ -50,7 +50,7 @@
 | ✔ | PUT | `/commute-routes/{id}/legs` | 구간 목록 교체 (순서 재정렬 포함, 아래 "구간 교체의 의미"). WALK/TRANSIT 필드 규칙은 DB CHECK와 동일, 좌표는 WGS84 범위 검증 |
 | ✔ | PUT | `/route-legs/{id}/signal-crossings` | WALK 구간의 교차로 순서 전체 교체. 항목: `trafficSignalId`, `approachDir`(`nt…nw`), `signalKind`(`Bs,Bc,Lt,Pd,St,Ut`, 기본 `Pd`) |
 | ✔ | GET | `/places?query=` | 주소·장소 검색 (#105, 카카오 로컬) — 아래 "주소로 경로 만들기" |
-| ✔ | GET | `/route-planner/candidates?originLat=&originLng=&destinationLat=&destinationLng=` | 대중교통 경로 후보 (#105, ODsay). DB에 저장하지 않고, 같은 출발·도착은 메모리에 24시간 둔다 |
+| ✔ | GET | `/route-planner/candidates?originLat=&originLng=&destinationLat=&destinationLng=` | 대중교통 경로 후보 (#105, ODsay). DB에 저장하지 않고, 같은 구역(100m 격자)의 출발·도착은 메모리에 24시간 둔다 |
 | ✔ | POST | `/route-planner/routes` | 고른 후보로 경로 + 노선·정류장 + 구간을 한 번에 생성 → `201`, 응답은 경로 상세 |
 | ✔ | POST | `/transit-lines` | 노선 수동 등록 (`mode`, `name`, `stdgCd?`, `externalId?`, `hasRealtimeApi`) |
 | ✔ | GET | `/transit-lines/search?mode=BUS&keyword=` | 노선 검색 (구간 등록 시 자동완성용, `mode` 생략 가능) |
@@ -72,8 +72,10 @@
    ```
    `kind`는 `ADDRESS`(주소 검색) / `PLACE`(키워드 검색). `query`가 비었거나 100자를 넘으면 `400`
 2. `GET /route-planner/candidates?originLat=&originLng=&destinationLat=&destinationLng=` — ODsay를 **한 번** 부른다
-   (Basic 일 30회. 데스크톱은 버튼으로만 부른다). 같은 출발·도착(좌표를 소수 5자리로 맞춘 값)은 backend가 성공한 결과를
-   메모리에 `wio.odsay.cache-ttl`(기본 24시간) 동안 두고 ODsay를 다시 부르지 않는다. 오류는 담지 않는다. backend를 다시 띄우면 비워진다
+   (Basic 일 30회. 데스크톱은 버튼으로만 부른다). 출발·도착이 각각 같은 **구역**(`wio.odsay.cache-cell-m`, 기본 100m 격자)에
+   있으면 backend가 성공한 결과를 메모리에 `wio.odsay.cache-ttl`(기본 24시간) 동안 두고 ODsay를 다시 부르지 않는다.
+   빌려 쓴 결과의 첫·마지막 도보 거리·시간은 처음 찾은 점 기준이라 칸 크기만큼 어긋날 수 있다(도보 시작·끝 좌표는 이번 요청 값).
+   오류는 담지 않는다. backend를 다시 띄우면 비워진다
    ```json
    { "candidates": [
        { "index": 0, "totalTimeSec": 900, "totalWalkM": 486, "transfers": 0, "fare": 1400,

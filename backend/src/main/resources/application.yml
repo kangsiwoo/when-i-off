@@ -86,6 +86,8 @@ wio:
     # 같은 출발·도착의 경로 결과를 메모리에 둔다(한도 절약). 0s면 끈다
     cache-ttl: ${WIO_ODSAY_CACHE_TTL:24h}
     cache-max-entries: 200
+    # 캐시 키 격자 칸 크기(m). 같은 칸의 출발·도착은 같은 결과를 쓴다
+    cache-cell-m: ${WIO_ODSAY_CACHE_CELL_M:100}
   polling:
     enabled: false
     interval-ms: 60000

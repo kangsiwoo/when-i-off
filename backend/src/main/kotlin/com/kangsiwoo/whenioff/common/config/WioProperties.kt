@@ -100,6 +100,8 @@ data class WioProperties(
         /** 같은 출발·도착의 경로 결과를 메모리에 두는 시간. 0이면 캐시하지 않는다 (`OdsayResultCache`). */
         val cacheTtl: Duration = Duration.ofHours(24),
         val cacheMaxEntries: Int = 200,
+        /** 캐시 키 격자 한 칸의 크기(m). 같은 칸의 출발·도착은 같은 결과를 쓴다. 0이면 캐시하지 않는다. */
+        val cacheCellM: Double = 100.0,
     )
 
     data class Polling(

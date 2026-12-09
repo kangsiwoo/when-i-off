@@ -64,7 +64,7 @@ cd backend
 | `wio.kakao.connect-timeout` / `read-timeout` / `max-retries` / `retry-backoff` | | 3s / 5s / 1 / 300ms | 카카오 클라이언트 |
 | `wio.odsay.api-key` | `ODSAY_API_KEY` | 빈 문자열 | ODsay 대중교통 길찾기(경로 후보, #105) **서버** 키. 비면 `GET /route-planner/candidates`만 503. 호출하는 공인 IP를 ODsay 콘솔에 등록해야 한다 |
 | `wio.odsay.connect-timeout` / `read-timeout` / `max-retries` / `retry-backoff` | | 5s / 10s / 1 / 500ms | ODsay 클라이언트 |
-| `wio.odsay.cache-ttl` / `cache-max-entries` | `WIO_ODSAY_CACHE_TTL` / | 24h / 200 | 같은 출발·도착의 경로 결과를 메모리에 두는 시간과 최대 건수(한도 절약, `OdsayResultCache`). `0s`면 끈다 |
+| `wio.odsay.cache-ttl` / `cache-max-entries` / `cache-cell-m` | `WIO_ODSAY_CACHE_TTL` / / `WIO_ODSAY_CACHE_CELL_M` | 24h / 200 / 100 | 경로 결과를 메모리에 두는 시간·최대 건수와 키 격자 칸 크기(m) — 출발·도착이 각각 같은 칸이면 같은 결과를 쓴다(한도 절약, `OdsayResultCache`). 시간이나 칸 크기를 0으로 두면 끈다 |
 | `wio.kakao.daily-limit` / `wio.odsay.daily-limit` | `WIO_KAKAO_DAILY_LIMIT` / `WIO_ODSAY_DAILY_LIMIT` | 100000 / 30 | 무료 일 한도(카카오는 API마다, ODsay Basic은 30회). 운영 조회의 사용률 분모일 뿐 호출을 막지 않는다 |
 | `logging.structured.format.console` | `WIO_LOG_FORMAT=json` | 텍스트 | `json`이면 ECS JSON 한 줄 로그 (아래 "운영 메트릭") |
 | `wio.polling.enabled` | | `false` | 실시간 폴링 스케줄러 on/off |

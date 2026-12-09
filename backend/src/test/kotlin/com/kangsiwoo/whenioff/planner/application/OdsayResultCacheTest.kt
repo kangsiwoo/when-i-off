@@ -10,6 +10,7 @@ import org.junit.jupiter.api.assertThrows
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 
 class OdsayResultCacheTest {
@@ -18,8 +19,12 @@ class OdsayResultCacheTest {
     private fun cache(
         ttl: Duration = Duration.ofHours(24),
         maxEntries: Int = 200,
+        cellM: Double = 100.0,
     ) = OdsayResultCache(
-        WioProperties(apiToken = "t", odsay = WioProperties.Odsay(cacheTtl = ttl, cacheMaxEntries = maxEntries)),
+        WioProperties(
+            apiToken = "t",
+            odsay = WioProperties.Odsay(cacheTtl = ttl, cacheMaxEntries = maxEntries, cacheCellM = cellM),
+        ),
         clock,
     )
 
@@ -36,7 +41,7 @@ class OdsayResultCacheTest {
 
         val first = cache.getOrFetch(A, B, ::fetch)
         clock.advance(Duration.ofHours(23))
-        // 카카오에서 같은 장소를 다시 고르면 좌표가 같다. 1m 안쪽 차이도 같은 키로 본다
+        // 카카오에서 같은 장소를 다시 고르면 좌표가 같다
         val second = cache.getOrFetch(LatLng(A.lat + 0.000001, A.lng), B, ::fetch)
 
         assertSame(first, second)
@@ -60,10 +65,50 @@ class OdsayResultCacheTest {
 
         cache.getOrFetch(A, B, ::fetch)
         cache.getOrFetch(B, A, ::fetch)
-        cache.getOrFetch(A, LatLng(B.lat + 0.0001, B.lng), ::fetch)
+        cache.getOrFetch(A, LatLng(B.lat + 0.005, B.lng), ::fetch) // 약 550m 북쪽
 
         assertEquals(3, calls)
         assertEquals(3, cache.size())
+    }
+
+    @Test
+    fun `nearby points in the same zone share a result`() {
+        val cache = cache()
+        // 100m 칸 한가운데와 거기서 북동쪽으로 약 25m (주소로 고른 점과 건물 이름으로 고른 점 정도)
+        val center = LatLng(37.566026, 126.977689)
+        val nearby = LatLng(37.566226, 126.977889)
+        assertEquals(cache.cellOf(center), cache.cellOf(nearby))
+
+        val first = cache.getOrFetch(center, B, ::fetch)
+        val second = cache.getOrFetch(nearby, B, ::fetch)
+
+        assertSame(first, second)
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `a point about 300m away is another zone`() {
+        val cache = cache()
+        val center = LatLng(37.566026, 126.977689)
+
+        cache.getOrFetch(center, B, ::fetch)
+        cache.getOrFetch(LatLng(center.lat + 0.0027, center.lng), B, ::fetch)
+
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `points on either side of a zone edge are different zones even when close`() {
+        val cache = cache()
+        // 위도 37.566475 근처가 칸 경계다. 양쪽으로 약 1m씩
+        val south = LatLng(37.566465, 126.977689)
+        val north = LatLng(37.566485, 126.977689)
+        assertNotEquals(cache.cellOf(south), cache.cellOf(north))
+
+        cache.getOrFetch(south, B, ::fetch)
+        cache.getOrFetch(north, B, ::fetch)
+
+        assertEquals(2, calls)
     }
 
     @Test
@@ -99,14 +144,15 @@ class OdsayResultCacheTest {
     }
 
     @Test
-    fun `a zero TTL turns the cache off`() {
-        val cache = cache(ttl = Duration.ZERO)
+    fun `a zero TTL or zero cell size turns the cache off`() {
+        for (cache in listOf(cache(ttl = Duration.ZERO), cache(cellM = 0.0))) {
+            calls = 0
+            cache.getOrFetch(A, B, ::fetch)
+            cache.getOrFetch(A, B, ::fetch)
 
-        cache.getOrFetch(A, B, ::fetch)
-        cache.getOrFetch(A, B, ::fetch)
-
-        assertEquals(2, calls)
-        assertEquals(0, cache.size())
+            assertEquals(2, calls)
+            assertEquals(0, cache.size())
+        }
     }
 
     companion object {
