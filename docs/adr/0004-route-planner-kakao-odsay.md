@@ -105,15 +105,19 @@ ODsay 오류는 HTTP 200에 `{"error":{…}}` 또는 `{"error":[…]}`로 온다
 - 플래너로 만든 버스·지하철 구간은 실시간 도착 예측이 없다 (4절). 추천은 수동으로 만든 실시간 없는 노선과 같은 조건이다
 
 ### 테스트 fixture 출처
-실 키 응답으로 만든 fixture가 아니다. 키를 받으면 실 응답으로 바꾼다 (backend/README 체크리스트).
+2026-12-09에 실 키로 받은 응답을 더했다(아래 **실측**). 나머지는 공개 샘플·문서 예제이고, 실 응답으로 만들기 어려운
+경계 사례(뺄 경로, 시드에 없는 GTX 역, BIS ID 없는 버스)는 합성 fixture로 둔다.
 
 | 파일 (`backend/src/test/resources/fixtures/`) | 출처 |
 |---|---|
+| `odsay/searchPubTransPathT_dongtan_coex.json` | **실측** (2026-12-09, 동탄역롯데캐슬 → 코엑스). 경로 18개 중 4개(0·1·4·7번)만 남겼다: GTX-A+수인분당선+9호선, GTX-A+강남06(제공지역 10), GTX-A+401(4), M4434(예약)+1700(2) |
+| `kakao/keyword_dongtan.json`, `kakao/address_yeongdong513.json` | **실측** (2026-12-09). 키워드는 문서 5개만 남겼다 |
+| `kakao/error_wrong_key_format.json` | 실측한 형식(401 `AccessDeniedError`, 메시지에 키를 그대로 돌려줌)에 테스트 키를 넣은 것 |
 | `odsay/searchPubTransPathT_ok.json` | 공개 저장소 woowacourse-teams/2024-ody의 테스트 리소스 `successResponse.json`(선릉→잠실) 중 경로 4개(0·1·7·11번)만 남긴 것 |
 | `odsay/error_auth_failed.json` | 같은 저장소의 `error500Response.json` (배열 봉투) |
 | `odsay/error_no_destination_stop.json` | 같은 저장소의 `error4Response.json`에서 `code`를 숫자로 바꾼 것 (숫자 코드 처리 확인용) |
 | `odsay/error_within_700m.json` | ODsay 오류 코드표의 -98 메시지로 만든 것 |
-| `odsay/searchPubTransPathT_gtx_synthetic.json`, `odsay/intercity.json` | **합성**. GTX-A의 `subwayCode` 91은 ODsay 코드 정의표 값이지만, 역 ID(9101~9104)·좌표·시간·요금과 버스 7000의 ID는 지어낸 값이다 |
+| `odsay/searchPubTransPathT_gtx_synthetic.json`, `odsay/intercity.json` | **합성** — 경계 사례용. 역 ID(9101~9104)·좌표·시간·요금과 버스 7000의 ID는 지어낸 값이다(실측 GTX-A 동탄 역 ID는 9121) |
 | `kakao/address_ok.json`, `kakao/keyword_ok.json`, `kakao/error_limit_exceeded.json` | 카카오 개발자 문서의 예제 응답 |
 | `kakao/address_empty.json` | 문서 스키마대로 만든 0건 응답 |
 | `kakao/error_not_authorized.json` | **합성**. `errorType`/`message` 형식만 맞춘 것 |

@@ -1,0 +1,84 @@
+{
+  "documents": [
+    {
+      "address_name": "경기 화성시 동탄구 여울동 967-164",
+      "category_group_code": "",
+      "category_group_name": "",
+      "category_name": "교통,수송 > 기차,철도 > 기차역 > KTX정차역",
+      "distance": "",
+      "id": "1589447336",
+      "phone": "1544-7788",
+      "place_name": "동탄역",
+      "place_url": "http://place.map.kakao.com/1589447336",
+      "road_address_name": "경기 화성시 동탄구 동탄역로 지하 151",
+      "x": "127.0957376046916",
+      "y": "37.19994276094583"
+    },
+    {
+      "address_name": "경기 화성시 동탄구 여울동 967-164",
+      "category_group_code": "SW8",
+      "category_group_name": "지하철역",
+      "category_name": "교통,수송 > 지하철,전철 > GTX-A",
+      "distance": "",
+      "id": "1396984931",
+      "phone": "1551-2979",
+      "place_name": "동탄역 GTX-A",
+      "place_url": "http://place.map.kakao.com/1396984931",
+      "road_address_name": "경기 화성시 동탄구 동탄역로 지하 151",
+      "x": "127.0954940655877",
+      "y": "37.19975553877124"
+    },
+    {
+      "address_name": "경기 화성시 동탄구 여울동 1089",
+      "category_group_code": "",
+      "category_group_name": "",
+      "category_name": "부동산 > 주거시설 > 아파트",
+      "distance": "",
+      "id": "725682305",
+      "phone": "",
+      "place_name": "동탄역롯데캐슬아파트",
+      "place_url": "http://place.map.kakao.com/725682305",
+      "road_address_name": "경기 화성시 동탄구 동탄역로 150",
+      "x": "127.09730907063035",
+      "y": "37.199168378267245"
+    },
+    {
+      "address_name": "경기 화성시 동탄구 여울동 1019",
+      "category_group_code": "CT1",
+      "category_group_name": "문화시설",
+      "category_name": "문화,예술 > 영화,영상 > 영화관 > CGV",
+      "distance": "",
+      "id": "1357766584",
+      "phone": "1544-1122",
+      "place_name": "CGV 동탄역",
+      "place_url": "http://place.map.kakao.com/1357766584",
+      "road_address_name": "경기 화성시 동탄구 동탄대로 537",
+      "x": "127.098270280686",
+      "y": "37.2020815853181"
+    },
+    {
+      "address_name": "경기 화성시 동탄구 청계동 512",
+      "category_group_code": "",
+      "category_group_name": "",
+      "category_name": "부동산 > 주거시설 > 아파트",
+      "distance": "",
+      "id": "18142993",
+      "phone": "",
+      "place_name": "동탄역시범우남퍼스트빌아파트",
+      "place_url": "http://place.map.kakao.com/18142993",
+      "road_address_name": "경기 화성시 동탄구 동탄대로시범길 276",
+      "x": "127.1006588178669",
+      "y": "37.20330140523231"
+    }
+  ],
+  "meta": {
+    "is_end": false,
+    "pageable_count": 45,
+    "same_name": {
+      "keyword": "동탄역",
+      "region": [],
+      "selected_region": ""
+    },
+    "total_count": 1964
+  }
+}

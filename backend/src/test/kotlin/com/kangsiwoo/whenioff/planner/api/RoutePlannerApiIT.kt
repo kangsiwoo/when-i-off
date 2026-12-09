@@ -250,7 +250,8 @@ class RoutePlannerApiIT
         @Test
         fun `GTX-A legs attach to the seeded line and stations`() {
             val lineId = seedGtxA()
-            dispatcher.responses[ODSAY] = { Fixtures.json("odsay/searchPubTransPathT_gtx_synthetic.json") }
+            // 실제 응답 (동탄 → 코엑스, 2026-12-09): GTX-A 동탄→수서 → 수인분당선 수서→선정릉 → 9호선 선정릉→봉은사
+            dispatcher.responses[ODSAY] = { Fixtures.json("odsay/searchPubTransPathT_dongtan_coex.json") }
             val gtxThenSubway = candidateJson()["candidates"][0]
             assertEquals("X111", gtxThenSubway["legs"][1]["boardStop"]["externalId"].asText())
 
@@ -263,9 +264,9 @@ class RoutePlannerApiIT
             assertEquals(stopId("X108"), gtx["alightStopId"].asLong())
             assertEquals(1, count("transit_lines WHERE mode = 'GTX'"))
             assertEquals(4, count("transit_stops WHERE mode = 'GTX'"))
-            // 3호선 노선 1개, 역 2개가 새로 생긴다
-            assertEquals(1, count("transit_lines WHERE stdg_cd = 'ODSAY-SUBWAY'"))
-            assertEquals(2, count("transit_stops WHERE stdg_cd = 'ODSAY-SUBWAY'"))
+            // 수인분당선·9호선 노선 2개, 역 4개가 새로 생긴다
+            assertEquals(2, count("transit_lines WHERE stdg_cd = 'ODSAY-SUBWAY'"))
+            assertEquals(4, count("transit_stops WHERE stdg_cd = 'ODSAY-SUBWAY'"))
         }
 
         @Test

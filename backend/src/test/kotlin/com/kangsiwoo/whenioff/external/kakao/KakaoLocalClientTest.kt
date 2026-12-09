@@ -15,6 +15,7 @@ import org.junit.jupiter.api.assertThrows
 import org.springframework.web.client.RestClient
 import java.time.Duration
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class KakaoLocalClientTest {
@@ -42,6 +43,7 @@ class KakaoLocalClientTest {
                     source = ExternalSource.KAKAO,
                     maxRetries = 1,
                     retryBackoff = Duration.ZERO,
+                    secrets = listOf(key),
                 ),
             objectMapper = jacksonObjectMapper(),
             baseUrl = server.url("/").toString(),
@@ -101,6 +103,27 @@ class KakaoLocalClientTest {
     }
 
     @Test
+    fun `real responses (2026-12-09) parse a road address with its building and station places`() {
+        server.enqueue(Fixtures.json("kakao/address_yeongdong513.json"))
+        server.enqueue(Fixtures.json("kakao/keyword_dongtan.json"))
+
+        val coex = client().searchAddress("영동대로 513").single()
+        assertEquals("서울 강남구 영동대로 513", coex.addressName)
+        assertEquals("ROAD_ADDR", coex.addressType)
+        assertEquals("서울 강남구 삼성동 159", coex.jibunAddress)
+        assertEquals("코엑스", coex.buildingName)
+        assertEquals(37.5118239121138, coex.lat)
+        assertEquals(127.059159043842, coex.lng)
+
+        val places = client().searchKeyword("동탄역")
+        assertEquals(5, places.size)
+        val gtx = places.single { it.placeName == "동탄역 GTX-A" }
+        assertEquals("교통,수송 > 지하철,전철 > GTX-A", gtx.categoryName)
+        assertEquals("경기 화성시 동탄구 동탄역로 지하 151", gtx.roadAddressName)
+        assertEquals(37.19975553877124, gtx.lat)
+    }
+
+    @Test
     fun `documents without readable coordinates are dropped`() {
         server.enqueue(
             MockResponse()
@@ -150,6 +173,18 @@ class KakaoLocalClientTest {
 
         assertEquals("NotAuthorizedError", e.code)
         assertEquals(403, e.status)
+    }
+
+    @Test
+    fun `a key echoed back in an error message is redacted before it reaches the exception`() {
+        // 실측(2026-12): 키 형식이 틀리면 카카오가 401 + 메시지에 키를 그대로 돌려준다
+        server.enqueue(error(401, "kakao/error_wrong_key_format.json"))
+
+        val e = assertThrows<KakaoApiException> { client().searchKeyword("동탄역") }
+
+        assertEquals("AccessDeniedError", e.code)
+        assertEquals("wrong appKey([REDACTED]) format", e.msg)
+        assertFalse(e.message!!.contains("test-rest-key"))
     }
 
     @Test

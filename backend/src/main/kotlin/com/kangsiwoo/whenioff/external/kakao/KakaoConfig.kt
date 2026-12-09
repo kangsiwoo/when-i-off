@@ -24,6 +24,7 @@ class KakaoConfig {
                 source = ExternalSource.KAKAO,
                 maxRetries = kakao.maxRetries,
                 retryBackoff = kakao.retryBackoff,
+                secrets = listOf(kakao.restApiKey),
             )
         return KakaoLocalClient(executor, objectMapper, kakao.baseUrl, kakao.restApiKey)
     }

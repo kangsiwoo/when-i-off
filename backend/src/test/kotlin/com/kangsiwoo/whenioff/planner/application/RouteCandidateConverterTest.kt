@@ -139,6 +139,43 @@ class RouteCandidateConverterTest {
     }
 
     @Test
+    fun `a real response (Dongtan to COEX, 2026-12-09) maps GTX-A to the seed and buses to their BIS provider`() {
+        val conversion =
+            RouteCandidateConverter(SEEDED_GTX).convert(fixture("searchPubTransPathT_dongtan_coex.json"), ORIGIN, DEST)
+
+        assertEquals(emptyList(), conversion.excluded)
+        assertEquals(listOf(0, 1, 2, 3), conversion.candidates.map { it.index })
+        conversion.candidates.forEach { assertAlternates(it.legs) }
+
+        val viaSubway = conversion.candidates[0]
+        assertEquals("도보 → 수도권 GTX-A → 수도권 수인.분당선 → 수도권 9호선 → 도보", viaSubway.summary)
+        assertEquals(58 * 60, viaSubway.totalTimeSec)
+        assertEquals(472, viaSubway.totalWalkM)
+        assertEquals(2, viaSubway.transfers)
+        assertEquals(4550, viaSubway.fare)
+        val gtx = viaSubway.legs[1]
+        assertEquals(TransitMode.GTX, gtx.mode)
+        assertEquals(TransitLineDraft("수도권 GTX-A", "GTX-A", "L09"), gtx.line)
+        assertEquals(SEEDED_GTX.getValue("동탄"), gtx.boardStop)
+        assertEquals(SEEDED_GTX.getValue("수서"), gtx.alightStop)
+        assertEquals(19 * 60, gtx.plannedTravelSec)
+        assertEquals(TransitLineDraft("수도권 수인.분당선", "ODSAY-SUBWAY", "116"), viaSubway.legs[3].line)
+        assertEquals("ODSAY-SUBWAY" to "1521", viaSubway.legs[3].boardStop!!.key())
+
+        // 서울 마을버스는 제공지역 10, 서울 간선은 4
+        val village = conversion.candidates[1].legs[3]
+        assertEquals(TransitLineDraft("강남06", "ODSAY-P10", "122900005", "마을버스"), village.line)
+        assertEquals("ODSAY-P10" to "122900002", village.boardStop!!.key())
+        assertEquals(TransitLineDraft("401", "ODSAY-P4", "100100062", "간선"), conversion.candidates[2].legs[3].line)
+
+        // 경기 광역버스는 제공지역 2(GBIS). 서울 안의 하차 정류장도 같은 제공지역 코드와 그 지역 ID로 온다
+        val express = conversion.candidates[3].legs[1]
+        assertEquals(TransitLineDraft("M4434(예약)", "ODSAY-P2", "233000462", "광역"), express.line)
+        assertEquals("ODSAY-P2" to "233000979", express.boardStop!!.key())
+        assertEquals("ODSAY-P2" to "121000946", express.alightStop!!.key())
+    }
+
+    @Test
     fun `intercity legs and legs without coordinates exclude the path with a reason`() {
         val conversion =
             RouteCandidateConverter(SEEDED_GTX).convert(fixture("searchPubTransPathT_gtx_synthetic.json"), ORIGIN, DEST)

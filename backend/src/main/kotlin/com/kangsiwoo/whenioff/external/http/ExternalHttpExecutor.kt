@@ -11,6 +11,8 @@ import org.springframework.http.MediaType
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 
@@ -30,6 +32,8 @@ data class ExternalResponse(
  *    `maxRetries`까지 다시 부른다. 그 밖의 4xx는 다시 불러도 같으므로 바로 돌려준다
  *  - 마지막 응답은 봉투를 읽어야 성공/실패가 정해지므로 호출한 쪽이 [record]로 기록한다
  *  - 요청 URL은 로그에 남기지 않는다 — ODsay는 키가 쿼리에 들어간다
+ *  - 응답 본문에서 [secrets](API 키)를 받는 즉시 가린다. 카카오는 키 형식이 틀리면 오류 메시지에 키를 그대로 돌려준다
+ *    (`wrong appKey(…) format`, 2026-12 실측). 본문은 로그·예외 메시지·502 `detail`로 퍼지므로 맨 앞에서 막는다
  */
 class ExternalHttpExecutor(
     private val restClient: RestClient,
@@ -37,9 +41,27 @@ class ExternalHttpExecutor(
     private val source: ExternalSource,
     private val maxRetries: Int,
     private val retryBackoff: Duration,
+    secrets: List<String> = emptyList(),
     private val sleeper: (Duration) -> Unit = { Thread.sleep(it.toMillis()) },
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
+    // 원래 값과 URL 인코딩/디코딩한 값을 모두 가린다 (키를 어느 형태로 넣었든, 상대가 어느 형태로 돌려주든).
+    private val secretForms: List<String> =
+        secrets
+            .filter { it.isNotBlank() }
+            .flatMap { s ->
+                listOfNotNull(
+                    s,
+                    URLEncoder.encode(s, StandardCharsets.UTF_8),
+                    runCatching { URLDecoder.decode(s, StandardCharsets.UTF_8) }.getOrNull(),
+                )
+            }.filter { it.length >= MIN_SECRET_LENGTH }
+            .distinct()
+            .sortedByDescending { it.length }
+
+    /** [secrets]를 `[REDACTED]`로 바꾼다. */
+    fun redact(text: String): String = secretForms.fold(text) { acc, s -> acc.replace(s, REDACTED) }
+
     /**
      * 재시도할 만한 실패가 [maxRetries]번 넘게 이어지면 [giveUp]이 만든 예외를 던진다. 그렇지 않으면 마지막 응답을
      * 돌려준다(2xx가 아닐 수도 있다 — 4xx 봉투에 오류 코드가 오는 API가 있어서 해석은 호출한 쪽이 한다).
@@ -60,7 +82,7 @@ class ExternalHttpExecutor(
                 } catch (e: ResourceAccessException) {
                     ioOutcome = CallOutcome.of(e)
                     ExternalResponse(0, CallOutcome.describe(e))
-                }.copy(elapsed = Duration.ofNanos(nanoTime() - started))
+                }.let { it.copy(body = redact(it.body), elapsed = Duration.ofNanos(nanoTime() - started)) }
             val retryable = response.status == 0 || response.status == 429 || response.status >= 500
             if (!retryable) return response
             val failure = if (response.status == 0) ioOutcome else CallOutcome.HTTP_ERROR
@@ -119,6 +141,11 @@ class ExternalHttpExecutor(
             } ?: ExternalResponse(0, "no response")
 
     companion object {
+        const val REDACTED = "[REDACTED]"
+
+        // 이보다 짧은 값은 키로 보지 않는다 (테스트용 짧은 값이 본문의 평범한 단어를 지우지 않게).
+        private const val MIN_SECRET_LENGTH = 8
+
         /** TAGO/KLID 설정과 같은 방식으로 타임아웃이 걸린 RestClient를 만든다. */
         fun restClient(
             connectTimeout: Duration,

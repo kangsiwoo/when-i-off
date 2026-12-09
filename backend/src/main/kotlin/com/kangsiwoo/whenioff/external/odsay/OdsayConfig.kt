@@ -24,6 +24,7 @@ class OdsayConfig {
                 source = ExternalSource.ODSAY,
                 maxRetries = odsay.maxRetries,
                 retryBackoff = odsay.retryBackoff,
+                secrets = listOf(odsay.apiKey),
             )
         return OdsayClient(executor, objectMapper, odsay.baseUrl, odsay.apiKey)
     }

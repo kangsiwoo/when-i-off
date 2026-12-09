@@ -253,9 +253,17 @@ curl -sG "$B/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList" --data-urle
   -d cityCode=31240 -d nodeId=GGB233001282 -d _type=json -d numOfRows=1000
 ```
 
-### 카카오 로컬·ODsay (주소로 경로 만들기, #105) — 아직 실 키로 확인하지 않음
-결정과 ID 네임스페이스는 [ADR 0004](../docs/adr/0004-route-planner-kakao-odsay.md). 지금 fixture는 공개 샘플·문서 예제·합성
-값이다 (ADR 0004 "테스트 fixture 출처").
+### 카카오 로컬·ODsay (주소로 경로 만들기, #105) — 2026-12-09 실 키로 확인
+결정과 ID 네임스페이스는 [ADR 0004](../docs/adr/0004-route-planner-kakao-odsay.md). fixture 출처는 ADR 0004 "테스트 fixture 출처".
+
+실측 결과 (동탄역롯데캐슬 → 코엑스, 영동대로 513, 동탄역):
+- GTX-A는 `trafficType` 1 + `subwayCode` 91, 노선 이름 `수도권 GTX-A`, 역 이름 `동탄`·`수서`(역 ID 9121·9118) — 시드 역과 정규화로 맞는다
+- 버스 `busProviderCode`/`stationProviderCode`: 경기 2(GBIS ID, 노선 `233…`·`234…`·`222…`), 서울 4(`100100…`), 강남 마을버스 10.
+  경기 버스가 서울 안에서 서는 정류장도 제공지역 2와 `121…`·`122…` 지역 ID로 온다 — 같은 정류장이 서울 버스로 오면 `ODSAY-P4`
+  행이 따로 생긴다
+- ODsay 오류는 HTTP 200 + `{"error":{"code":"-98","msg":…}}`(객체). 카카오 키 형식 오류는 401 `AccessDeniedError`이고
+  **메시지에 키를 그대로 돌려준다** — `ExternalHttpExecutor`가 응답 본문에서 키를 `[REDACTED]`로 가린다
+- 아직 확인하지 않은 것: 경기 버스 지역 ID가 TAGO `GGB` 뒤 값과 같은지(실시간 연결 후속 작업에서), 카카오 쿼터 초과(-10) 실제 상태
 
 1. 키 발급
    - 카카오: [Kakao Developers](https://developers.kakao.com) 앱 → **REST API 키** → `KAKAO_REST_API_KEY`.
@@ -272,8 +280,7 @@ curl -sG "$B/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList" --data-urle
    curl -sG "https://api.odsay.com/v1/api/searchPubTransPathT" --data-urlencode "apiKey=$ODSAY_API_KEY" \
      -d SX=127.0955 -d SY=37.2003 -d EX=127.1018 -d EY=37.4876 > /tmp/odsay.json; head -c 600 /tmp/odsay.json
    ```
-3. **fixture를 실 응답으로 바꾼다** (`src/test/resources/fixtures/kakao/`, `fixtures/odsay/`). 특히
-   `odsay/searchPubTransPathT_gtx_synthetic.json`은 지어낸 값이라 동탄→수서 실 응답으로 대체한다. 확인할 것:
+3. ✔ 실 응답 fixture를 더했다 (위 실측 결과). 다시 확인할 때 볼 것:
    - GTX-A가 `trafficType` 1 + `subwayCode` 91로 오는지, 역 이름이 시드(`동탄`·`구성`·`성남`·`수서`)와 정규화로 맞는지
    - 경기 버스의 `busLocalBlID`·`localStationID`가 TAGO `routeId`/`nodeId`의 `GGB` 뒤 값과 같은지(실시간 연결 후속 작업의 근거)
    - 오류 코드(-98 700m 이내, 3/4/5 정류장 없음)의 실제 HTTP 상태·봉투 모양
