@@ -92,6 +92,13 @@ class RetentionService(
                 config.observationDays,
                 "SELECT id FROM transit_arrival_observations WHERE observed_at < ?",
             ),
+            // 조회 기록은 관측과 짝이라 같은 기간 둔다 (#109)
+            Rule(
+                ARRIVAL_POLLS,
+                "polled",
+                config.observationDays,
+                "SELECT id FROM transit_arrival_polls WHERE polled_at < ?",
+            ),
             Rule(
                 SIGNAL_STATES,
                 "observed",
@@ -163,7 +170,8 @@ class RetentionService(
         const val METRIC = "wio.retention.deleted"
         const val GPS_TRACES = "gps_traces"
         const val ARRIVAL_OBSERVATIONS = "transit_arrival_observations"
+        const val ARRIVAL_POLLS = "transit_arrival_polls"
         const val SIGNAL_STATES = "traffic_signal_states"
-        val TABLES = listOf(GPS_TRACES, ARRIVAL_OBSERVATIONS, SIGNAL_STATES)
+        val TABLES = listOf(GPS_TRACES, ARRIVAL_OBSERVATIONS, ARRIVAL_POLLS, SIGNAL_STATES)
     }
 }

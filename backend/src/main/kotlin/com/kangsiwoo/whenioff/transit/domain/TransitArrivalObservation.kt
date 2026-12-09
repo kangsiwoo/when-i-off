@@ -27,6 +27,10 @@ class TransitArrivalObservation(
     @Column(nullable = false)
     var source: String,
     var vehicleNo: String? = null,
+    /** 몇 정류장 전인지 (TAGO `arrprevstationcnt`, #109). 폴링 사이에 같은 차를 이어 붙이는 단서. */
+    var stopsAway: Int? = null,
+    /** 차량 유형 (TAGO `vehicletp` — "저상버스" 등, #109). */
+    var vehicleType: String? = null,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
