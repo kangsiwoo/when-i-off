@@ -28,6 +28,9 @@ object PlannerNamespaces {
 
     fun busProvider(providerCode: Int): String = "ODSAY-P$providerCode"
 
+    /** 경로 플래너가 만든 버스 노선·정류장인가 (아직 TAGO에 잇지 않은 것, #107). */
+    fun isPlannerBus(stdgCd: String?): Boolean = stdgCd != null && BUS.matches(stdgCd)
+
     fun lineAllowed(
         mode: TransitMode,
         stdgCd: String,

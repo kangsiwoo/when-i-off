@@ -104,6 +104,9 @@ commute_trip (그 경로로 실제 이동한 하루 1건)
 
   버스는 BIS 제공 지역이 키에 들어가서 같은 물리 정류장이 제공 지역마다(서울 버스·경기 버스) 따로 생길 수 있다 —
   실시간 연결이 제공 지역 단위라 의도한 것이다
+- **실시간 연결(#107)**은 플래너 버스 구간을 TAGO 행(`stdg_cd` = `cityCode`)으로 옮긴다. 구간의 `transit_line_id`·
+  `board_stop_id`·`alight_stop_id`만 바뀌고, 플래너 행(`ODSAY-P{n}`)은 남는다 — 같은 정류장의 플래너 행과 TAGO 행이
+  함께 있을 수 있다
 - 신호등(`traffic_signals`): KLID 기준 그대로. `stdg_cd`는 **법정동 시도코드 10자리**
   (예: 서울 `1100000000`, 화성 `4159000000`), `crsrd_id`는 `crsrd_map_info.crsrdId`
 

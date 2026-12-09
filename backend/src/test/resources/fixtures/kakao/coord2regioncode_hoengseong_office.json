@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "5173025022",
+      "address_name": "강원특별자치도 횡성군 횡성읍 읍하리",
+      "region_1depth_name": "강원특별자치도",
+      "region_2depth_name": "횡성군",
+      "region_3depth_name": "횡성읍",
+      "region_4depth_name": "읍하리",
+      "x": 127.983988287526,
+      "y": 37.49131294101597
+    },
+    {
+      "region_type": "H",
+      "code": "5173025000",
+      "address_name": "강원특별자치도 횡성군 횡성읍",
+      "region_1depth_name": "강원특별자치도",
+      "region_2depth_name": "횡성군",
+      "region_3depth_name": "횡성읍",
+      "region_4depth_name": "",
+      "x": 127.99260469378375,
+      "y": 37.49236166411485
+    }
+  ]
+}

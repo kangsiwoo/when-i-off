@@ -52,6 +52,7 @@
 | ✔ | GET | `/places?query=` | 주소·장소 검색 (#105, 카카오 로컬) — 아래 "주소로 경로 만들기" |
 | ✔ | GET | `/route-planner/candidates?originLat=&originLng=&destinationLat=&destinationLng=` | 대중교통 경로 후보 (#105, ODsay). DB에 저장하지 않고, 같은 구역(100m 격자)의 출발·도착은 메모리에 24시간 둔다 |
 | ✔ | POST | `/route-planner/routes` | 고른 후보로 경로 + 노선·정류장 + 구간을 한 번에 생성 → `201`, 응답은 경로 상세 |
+| ✔ | POST | `/commute-routes/{id}/realtime-link` | 플래너가 만든 버스 구간을 TAGO 노선·정류장에 잇는다 (#107) — 아래 "플래너 버스 구간을 TAGO에 잇기" |
 | ✔ | POST | `/transit-lines` | 노선 수동 등록 (`mode`, `name`, `stdgCd?`, `externalId?`, `hasRealtimeApi`) |
 | ✔ | GET | `/transit-lines/search?mode=BUS&keyword=` | 노선 검색 (구간 등록 시 자동완성용, `mode` 생략 가능) |
 | ✔ | POST | `/transit-stops` | 정류장/역 수동 등록 |
@@ -109,6 +110,35 @@
      `cityCode`)이면 `400`. `GTX-A` 네임스페이스는 시드에 있는 역에만 붙고, 시드에 없는 ID면 만들지 않고 `400`.
      새 노선은 `hasRealtimeApi=false`라 실시간 폴링 대상이 아니다
    - `signalCrossings`는 만들지 않는다 — 필요하면 구간 편집에서 붙인다
+
+### 플래너 버스 구간을 TAGO에 잇기 (#107)
+플래너로 만든 버스 노선(`ODSAY-P{n}`)은 `hasRealtimeApi=false`라 도착 예정 폴링 대상이 아니다. `POST
+/commute-routes/{id}/realtime-link`가 그 구간을 TAGO 노선·정류장(`stdgCd` = TAGO `cityCode`)으로 옮긴다. 본문은 없다.
+근거와 한계는 [ADR 0004 후속](./adr/0004-route-planner-kakao-odsay.md#후속-플래너-버스-구간을-tago에-잇기-107).
+
+1. 버스 TRANSIT 구간마다 승차 정류장 좌표 → 카카오 `coord2regioncode`(법정동) → TAGO 도시 목록(`getCtyCodeList`, 하루
+   캐시)에서 도시 후보. 승차 쪽에서 못 찾으면 하차 정류장 좌표로 한 번 더
+2. 그 도시에서 번호가 **정확히 같은** 노선(TAGO 검색은 부분 일치라 코드에서 거른다). 없으면 `4108(출근)`처럼 끝의 괄호를 뗀
+   번호로 한 번 더
+3. 노선마다 경유 정류장에서 승차·하차를 고른다 — 구간 좌표에서 120m 안, 같은 방향(`updowncd`), 하차가 승차보다 뒤,
+   미정차(통과) 정류장 제외. TAGO ID 끝이 ODsay 지역 ID와 같으면(경기 `GGB` + 지역 ID) 500m까지 받는다.
+   ID가 맞는 쪽 → 정류장 수가 적은 쪽 → 거리 합이 작은 쪽
+4. 고른 노선 **하나만** 노선·경유 정류장을 저장(관리 동기화와 같은 upsert)하고, 그 구간의 노선·승차·하차를 바꾼다.
+   플래너 노선·정류장 행은 지우지 않는다(다른 경로가 쓸 수 있다)
+
+```json
+{ "routeId": 7, "linked": 1,
+  "legs": [
+    { "legId": 21, "seqOrder": 2, "lineName": "4108", "status": "LINKED",
+      "message": "화성시 4108번에 연결했습니다", "cityCode": "31240", "routeId": "GGB233000270",
+      "boardStop": { "name": "나루마을.월드반도", "nodeId": "GGB233001448", "distanceM": 28 },
+      "alightStop": { "name": "예당마을.롯데캐슬(중)", "nodeId": "GGB233001281", "distanceM": 20 } } ] }
+```
+- `legs`는 버스 TRANSIT 구간만. `status`: `LINKED`(이번에 이음), `ALREADY_LINKED`(이미 실시간 노선 — 외부 호출 없음),
+  `NOT_PLANNER_LINE`(수동 등록 등 플래너가 만들지 않은 노선, 건드리지 않음), `NOT_COVERED`(TAGO가 제공하지 않는 지역 —
+  서울, #90), `ROUTE_NOT_FOUND`, `STOPS_NOT_MATCHED`. 못 이은 구간은 그대로 둔다
+- 몇 번을 불러도 결과가 같다(이은 구간은 `ALREADY_LINKED`). 구간마다 따로 저장해서 한 구간이 실패해도 앞 구간은 남는다
+- TAGO·카카오 오류는 `502`(`tagoResultCode`/`kakaoErrorCode`), 키 미설정은 `503`. 남의 경로·없는 경로는 `404`
 
 ### 신호 주기 (#78)
 실시간 신호가 없는 교차로(지금은 전부, #30)의 보행 대기는 주기 모델 `E[W] = R²/(2C)`로 계산한다

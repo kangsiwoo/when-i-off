@@ -55,6 +55,8 @@ export type RouteCandidates = components["schemas"]["RouteCandidatesResponse"];
 export type RouteCandidate = components["schemas"]["RouteCandidateResponse"];
 export type RouteLegDraft = components["schemas"]["RouteLegDraft"];
 export type CreatePlannedRouteRequest = components["schemas"]["CreatePlannedRouteRequest"];
+export type RealtimeLink = components["schemas"]["RealtimeLinkResponse"];
+export type RealtimeLinkLeg = components["schemas"]["RealtimeLinkLegResponse"];
 
 export interface ApiClientOptions {
   /** 기본은 같은 출처. 개발/미리보기 서버가 /api를 backend로 넘긴다 (vite.config.ts). */

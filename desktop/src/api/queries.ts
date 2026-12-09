@@ -444,6 +444,29 @@ export function useRouteCandidates(q: CandidateQuery | null) {
 }
 
 /** 고른 후보로 경로·노선·정류장·구간을 한 번에 만든다. 응답(경로 상세)을 상세 캐시에 넣는다. */
+/**
+ * 플래너가 만든 버스 구간을 TAGO 실시간 노선·정류장에 잇는다 (#107). 이은 구간이 있으면 경로 상세와
+ * 노선·정류장 캐시를 다시 받는다 — 구간의 노선이 바뀐다.
+ */
+export function useLinkRealtime(id: number) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST("/api/v1/commute-routes/{id}/realtime-link", { params: { path: { id } } }),
+      ),
+    onSuccess: (result) =>
+      result.linked > 0
+        ? Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["commute-routes", id], exact: true }),
+            queryClient.invalidateQueries({ queryKey: ["transit-lines"] }),
+            queryClient.invalidateQueries({ queryKey: ["transit-stops"] }),
+          ])
+        : undefined,
+  });
+}
+
 export function useCreatePlannedRoute() {
   const api = useApi();
   const queryClient = useQueryClient();

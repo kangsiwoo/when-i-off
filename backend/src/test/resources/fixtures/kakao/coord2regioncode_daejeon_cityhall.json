@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "3017011200",
+      "address_name": "대전광역시 서구 둔산동",
+      "region_1depth_name": "대전광역시",
+      "region_2depth_name": "서구",
+      "region_3depth_name": "둔산동",
+      "region_4depth_name": "",
+      "x": 127.38581619659706,
+      "y": 36.352547156610534
+    },
+    {
+      "region_type": "H",
+      "code": "3017063000",
+      "address_name": "대전광역시 서구 둔산1동",
+      "region_1depth_name": "대전광역시",
+      "region_2depth_name": "서구",
+      "region_3depth_name": "둔산1동",
+      "region_4depth_name": "",
+      "x": 127.38603014726019,
+      "y": 36.352557279717665
+    }
+  ]
+}

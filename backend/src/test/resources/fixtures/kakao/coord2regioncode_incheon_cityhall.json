@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "2820010100",
+      "address_name": "인천광역시 남동구 구월동",
+      "region_1depth_name": "인천광역시",
+      "region_2depth_name": "남동구",
+      "region_3depth_name": "구월동",
+      "region_4depth_name": "",
+      "x": 126.71352515290964,
+      "y": 37.44933208945071
+    },
+    {
+      "region_type": "H",
+      "code": "2820052100",
+      "address_name": "인천광역시 남동구 구월3동",
+      "region_1depth_name": "인천광역시",
+      "region_2depth_name": "남동구",
+      "region_3depth_name": "구월3동",
+      "region_4depth_name": "",
+      "x": 126.69694387270802,
+      "y": 37.4527001578207
+    }
+  ]
+}

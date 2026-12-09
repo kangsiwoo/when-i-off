@@ -64,6 +64,7 @@ class OpsApiIT
                     "getSttnAcctoSpcifyRouteBusArvlPrearngeInfoList",
                     "getRouteNoList",
                     "getRouteAcctoThrghSttnList",
+                    "getCtyCodeList",
                     "opsProbe",
                     "otherProbe",
                 ),
@@ -107,7 +108,10 @@ class OpsApiIT
 
             val kakao = sources.single { it["source"].asText() == "kakao" }
             assertFalse(kakao["configured"].asBoolean()) // test 프로필은 키를 비워 둔다
-            assertEquals(listOf("search/address", "search/keyword"), kakao["ops"].map { it["op"].asText() })
+            assertEquals(
+                listOf("search/address", "search/keyword", "geo/coord2regioncode"),
+                kakao["ops"].map { it["op"].asText() },
+            )
             assertEquals(100_000, kakao["ops"][0]["quota"]["dailyLimit"].asLong())
 
             val odsay = sources.single { it["source"].asText() == "odsay" }

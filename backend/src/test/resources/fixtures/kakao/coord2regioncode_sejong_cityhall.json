@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "3611010300",
+      "address_name": "세종특별자치시 보람동",
+      "region_1depth_name": "세종특별자치시",
+      "region_2depth_name": "",
+      "region_3depth_name": "보람동",
+      "region_4depth_name": "",
+      "x": 127.29067632115556,
+      "y": 36.47862666956911
+    },
+    {
+      "region_type": "H",
+      "code": "3611056000",
+      "address_name": "세종특별자치시 보람동",
+      "region_1depth_name": "세종특별자치시",
+      "region_2depth_name": "",
+      "region_3depth_name": "보람동",
+      "region_4depth_name": "",
+      "x": 127.29067632115556,
+      "y": 36.47862666956911
+    }
+  ]
+}

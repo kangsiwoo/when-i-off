@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "4425010100",
+      "address_name": "충청남도 계룡시 금암동",
+      "region_1depth_name": "충청남도",
+      "region_2depth_name": "계룡시",
+      "region_3depth_name": "금암동",
+      "region_4depth_name": "",
+      "x": 127.24637323625974,
+      "y": 36.27273587114768
+    },
+    {
+      "region_type": "H",
+      "code": "4425051000",
+      "address_name": "충청남도 계룡시 금암동",
+      "region_1depth_name": "충청남도",
+      "region_2depth_name": "계룡시",
+      "region_3depth_name": "금암동",
+      "region_4depth_name": "",
+      "x": 127.24637323625974,
+      "y": 36.27273587114768
+    }
+  ]
+}

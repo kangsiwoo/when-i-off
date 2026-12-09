@@ -219,4 +219,43 @@ class KakaoLocalClientTest {
         assertEquals(500, e.status)
         assertEquals(2, server.requestCount)
     }
+
+    // ---- 좌표 → 행정구역 (#107, 2026-12 실 응답) ----
+
+    @Test
+    fun `regionsOf parses a city with a district as one second-level name`() {
+        server.enqueue(Fixtures.json("kakao/coord2regioncode_dongtan_station.json"))
+
+        val regions = client().regionsOf(37.2003, 127.0955)
+
+        val legal = regions.single { it.regionType == "B" }
+        assertEquals("경기도", legal.depth1)
+        // 구가 있는 시는 시와 구를 한 이름으로 준다
+        assertEquals("화성시 동탄구", legal.depth2)
+        assertEquals("4159711500", legal.code)
+        val path = server.takeRequest().requestUrl!!
+        assertEquals("/v2/local/geo/coord2regioncode.json", path.encodedPath)
+        assertEquals("127.0955", path.queryParameter("x"))
+        assertEquals("37.2003", path.queryParameter("y"))
+        assertEquals(mapOf(CallOutcome.SUCCESS to 1L), outcomes(KakaoLocalClient.OP_REGION))
+    }
+
+    @Test
+    fun `regionsOf keeps an empty second level (Sejong)`() {
+        server.enqueue(Fixtures.json("kakao/coord2regioncode_sejong_cityhall.json"))
+
+        val legal = client().regionsOf(36.48, 127.289).single { it.regionType == "B" }
+
+        assertEquals("세종특별자치시", legal.depth1)
+        assertEquals("", legal.depth2)
+    }
+
+    @Test
+    fun `a point outside the service area is an api error with code -2`() {
+        server.enqueue(error(400, "kakao/coord2regioncode_out_of_area.json"))
+
+        val e = assertThrows<KakaoApiException> { client().regionsOf(37.0, 200.0) }
+
+        assertEquals("-2", e.code)
+    }
 }

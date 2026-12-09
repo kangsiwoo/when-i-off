@@ -29,7 +29,15 @@ class TagoBusRouteApi(
             .fetchAll(endpoint, OP_ROUTE_STOP_LIST, mapOf("cityCode" to cityCode, "routeId" to routeId))
             .map(TagoRouteStop::from)
 
+    /** TAGO가 다루는 도시 목록 (#107). 서울은 없다 — 서울 버스는 TAGO가 아니라 서울 버스 API 몫이다(#90). */
+    fun getCtyCodeList(): List<TagoCity> =
+        client
+            .fetchAll(endpoint, OP_CITY_LIST, emptyMap())
+            .map(TagoCity::from)
+            .filter { it.cityCode.isNotBlank() && it.cityName.isNotBlank() }
+
     companion object {
+        const val OP_CITY_LIST = "getCtyCodeList"
         const val OP_ROUTE_NO_LIST = "getRouteNoList"
         const val OP_ROUTE_STOP_LIST = "getRouteAcctoThrghSttnList"
     }
@@ -41,6 +49,20 @@ class TagoBusRouteApi(
 //  - 선택 필드는 값이 없으면 키가 통째로 빠진다(`routetp`가 없는 DRT 노선, `nodeno`가 없는 미정차 지점).
 //  - 노선번호 검색은 부분일치(포함)다 — `4108`을 찾으면 `M4108`·`M4108(예약)`도 같이 온다.
 //  - 응답에는 `startvehicletime`/`endvehicletime`(첫차/막차 HHmm)도 있지만 쓰지 않아 매핑하지 않는다.
+
+/**
+ * `getCtyCodeList` 한 건. 필드 이름(`citycode`·`cityname`)은 포털 명세 기준이다 — 실 키로 아직 대조하지 못했다(#107).
+ * `citycode`는 다른 숫자 필드처럼 JSON 숫자로 올 수 있지만 `TagoHttpClient`가 문자열로 바꿔 준다.
+ */
+data class TagoCity(
+    val cityCode: String,
+    val cityName: String,
+) {
+    companion object {
+        fun from(item: Map<String, String>) = TagoCity(item.str("citycode").trim(), item.str("cityname").trim())
+    }
+}
+
 data class TagoRoute(
     val routeId: String,
     val routeNo: String,

@@ -13,6 +13,7 @@ import {
 import { LazyMap } from "../map/LazyMap";
 import { lineTone } from "../map/lineTone";
 import { routeOverlay } from "../map/overlay";
+import { RealtimeLinkPanel } from "./RealtimeLinkPanel";
 import { RouteSettingsForm } from "./RouteSettingsForm";
 import { RouteTabs } from "./RouteTabs";
 import { ErrorMessage, Loading } from "./Status";
@@ -98,6 +99,7 @@ function RouteDetail({ id }: { id: number }) {
           </tbody>
         </table>
       )}
+      <RealtimeLinkPanel routeId={route.id} legs={legs} />
     </section>
   );
 }

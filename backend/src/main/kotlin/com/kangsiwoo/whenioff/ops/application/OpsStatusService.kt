@@ -167,9 +167,11 @@ class OpsStatusService(
                         TagoArrivalApi.OP_ARRIVAL_BY_STOP_AND_ROUTE,
                         TagoBusRouteApi.OP_ROUTE_NO_LIST,
                         TagoBusRouteApi.OP_ROUTE_STOP_LIST,
+                        TagoBusRouteApi.OP_CITY_LIST,
                     ),
                 ExternalSource.KLID to listOf(KlidSignalApi.OP_TL_DRCT_INFO, KlidSignalApi.OP_CRSRD_MAP_INFO),
-                ExternalSource.KAKAO to listOf(KakaoLocalClient.OP_ADDRESS, KakaoLocalClient.OP_KEYWORD),
+                ExternalSource.KAKAO to
+                    listOf(KakaoLocalClient.OP_ADDRESS, KakaoLocalClient.OP_KEYWORD, KakaoLocalClient.OP_REGION),
                 ExternalSource.ODSAY to listOf(OdsayClient.OP_SEARCH_PATH),
             )
     }

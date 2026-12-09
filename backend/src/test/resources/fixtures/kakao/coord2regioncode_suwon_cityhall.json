@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "total_count": 2
+  },
+  "documents": [
+    {
+      "region_type": "B",
+      "code": "4111514100",
+      "address_name": "경기도 수원시 팔달구 인계동",
+      "region_1depth_name": "경기도",
+      "region_2depth_name": "수원시 팔달구",
+      "region_3depth_name": "인계동",
+      "region_4depth_name": "",
+      "x": 127.02563802690058,
+      "y": 37.26964038584576
+    },
+    {
+      "region_type": "H",
+      "code": "4111573000",
+      "address_name": "경기도 수원시 팔달구 인계동",
+      "region_1depth_name": "경기도",
+      "region_2depth_name": "수원시 팔달구",
+      "region_3depth_name": "인계동",
+      "region_4depth_name": "",
+      "x": 127.02563802690058,
+      "y": 37.26964038584576
+    }
+  ]
+}

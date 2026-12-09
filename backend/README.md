@@ -264,7 +264,7 @@ curl -sG "$B/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList" --data-urle
   행이 따로 생긴다
 - ODsay 오류는 HTTP 200 + `{"error":{"code":"-98","msg":…}}`(객체). 카카오 키 형식 오류는 401 `AccessDeniedError`이고
   **메시지에 키를 그대로 돌려준다** — `ExternalHttpExecutor`가 응답 본문에서 키를 `[REDACTED]`로 가린다
-- 아직 확인하지 않은 것: 경기 버스 지역 ID가 TAGO `GGB` 뒤 값과 같은지(실시간 연결 후속 작업에서), 카카오 쿼터 초과(-10) 실제 상태
+- 아직 확인하지 않은 것: 경기 버스 지역 ID가 TAGO `GGB` 뒤 값과 같은지(형식은 같다 — 아래 "실시간 연결"), 카카오 쿼터 초과(-10) 실제 상태
 
 1. 키 발급
    - 카카오: [Kakao Developers](https://developers.kakao.com) 앱 → **REST API 키** → `KAKAO_REST_API_KEY`.
@@ -287,6 +287,23 @@ curl -sG "$B/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList" --data-urle
    - 오류 코드(-98 700m 이내, 3/4/5 정류장 없음)의 실제 HTTP 상태·봉투 모양
    - 카카오 오류(키 틀림 -401, 쿼터 -10, 카카오맵 미사용 `NotAuthorizedError`)의 실제 상태 코드
 4. 데스크톱 "주소로 경로 만들기"로 실제 경로 하나를 만들고, iOS 앱에서 활성 경로로 보이는지 확인한다
+
+### 실시간 연결 (플래너 버스 → TAGO, #107) — 2026-12-09 실 키로 확인
+설계는 [ADR 0004 "후속"](../docs/adr/0004-route-planner-kakao-odsay.md), API는 [API.md](../docs/API.md) "플래너 버스 구간을 TAGO에 잇기".
+
+- 카카오 `coord2regioncode`: 법정동 `B`/행정동 `H`. 구가 있는 시는 `화성시 동탄구`처럼 한 이름, 세종은 시군구가 빈 문자열,
+  서비스 지역 밖은 `{"code":-2,…}`. **전남·광주는 `전남광주통합특별시`로 온다** — 목포도 `전남광주통합특별시 | 목포시`
+- TAGO `getCtyCodeList`: 138개, `citycode`는 숫자. `대전광역시/계룡시`·`원주시/횡성군`처럼 묶인 이름이 있고 서울·강원 고성군은 없다
+- `.env`의 `TAGO_BUS_API`가 자리표시 값(`.env.example` 그대로)이면 TAGO가 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`(30)로
+  거절한다. 키는 공공데이터포털 마이페이지 → 활용신청 현황 → 승인된 TAGO 항목의 일반 인증키(계정 키라 KLID와 같은 값)
+
+다시 확인할 때(도시 목록이 바뀌었는지):
+
+```bash
+curl -sG https://apis.data.go.kr/1613000/BusRouteInfoInqireService/getCtyCodeList \
+  --data-urlencode "serviceKey=$TAGO_BUS_API" -d _type=json -d numOfRows=1000 > /tmp/tago-cities.json
+python3 -c 'import json;d=json.load(open("/tmp/tago-cities.json"));print(d["response"]["header"])'
+```
 
 ### KLID(신호등)
 1. 키 인코딩: `.env`에는 포털의 **Decoding**/**Encoding** 키 중 아무거나 넣어도 된다. 클라이언트가
