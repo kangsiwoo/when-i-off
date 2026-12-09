@@ -29,6 +29,8 @@ erDiagram
     transit_lines ||--o{ transit_arrival_observations : "도착 예측 스냅샷 (TAGO 직접 제공)"
     transit_stops ||--o{ transit_schedules : ""
     transit_stops ||--o{ transit_arrival_observations : ""
+    transit_lines ||--o{ transit_arrival_polls : "성공한 도착예측 조회 (차 0대 포함, #109)"
+    transit_stops ||--o{ transit_arrival_polls : ""
 
     users ||--o{ commute_trips : "하루 1회 이동"
     commute_routes ||--o{ commute_trips : ""
@@ -222,6 +224,18 @@ UNIQUE 제약이 없는 것은 의도다. import는 (노선, 정류장, `day_typ
 기준 시각 2분 이내의 가장 최근 묶음에서 기준 이후 가장 이른 `predicted_arrival_at`을 고른다 (#54).
 조회는 `idx_arrival_obs_lookup (transit_line_id, stop_id, observed_at)`을 탄다.
 
+`stops_away`(TAGO `arrprevstationcnt`, 몇 정류장 전)와 `vehicle_type`(`vehicletp`, "저상버스" 등)도 남긴다
+(#109, V9). 직접 탄 기록만으로는 예측 오차 표본이 하루 1~2건이라, 폴링한 예측에서 "그 차가 실제로 정류장에
+온 시각"을 만들려는 원재료다 — 차량 번호가 없으니 폴링 사이에 같은 차를 이어 붙이는 단서가 이 둘뿐이다.
+V9 전에 쌓인 행은 NULL이다.
+
+### `transit_arrival_polls`
+성공한 도착예측 조회 한 번이 한 행이다(#109). 받은 차가 0대여도 남긴다(`vehicle_count = 0`). 관측 행만으로는
+"그 시각에 조회했는데 차가 없었다"와 "조회가 실패했다"를 구분할 수 없어서, 차가 목록에서 사라진 것을 도착으로
+읽을 근거가 없었다. 조회가 예외로 끝나면 행을 남기지 않는다. `polled_at`은 그 조회로 쌓인 관측의
+`observed_at`과 같은 값이라 둘을 `(transit_line_id, stop_id, polled_at = observed_at)`으로 잇는다.
+조회는 `idx_arrival_polls_lookup (transit_line_id, stop_id, polled_at)`을 탄다.
+
 ### `traffic_signals` — 한 행 = 교차로
 KLID `crsrd_map_info`의 **교차로(intersection)** 하나가 한 행이다. 횡단보도 하나가 아니다.
 좌표(`lat`/`lng`)는 교차로 중심점(`mapCtptIntLat/Lot`)이고 `crsrd_id`+`stdg_cd`가 외부 키다.
@@ -405,6 +419,7 @@ Analytics가 계산한 최종 산출물. "이 경로로, 이 목표 도착 시�
 | `gps_traces` (trip 있음, 파생 안 됨) | `walking_segments`가 하나도 없는 trip의 점 — 같은 trip 시각 기준 | 365일 | `gps-underived-days` |
 | `gps_traces` (상시 수집분) | `commute_trip_id IS NULL`이고 `recorded_at`이 기간보다 오래된 점 | 90일 | `gps-days` |
 | `transit_arrival_observations` | `observed_at`이 기간보다 오래된 행 | 365일 | `observation-days` |
+| `transit_arrival_polls` | `polled_at`이 기간보다 오래된 행 (관측과 짝이라 같은 기간) | 365일 | `observation-days` |
 | `traffic_signal_states` | `observed_at`이 기간보다 오래된 행 | 30일 | `signal-state-days` |
 
 - **GPS는 trip 단위로 지운다.** 점마다의 `recorded_at`이 아니라 trip 시각으로 판단해 한 trip의 트랙이 반만

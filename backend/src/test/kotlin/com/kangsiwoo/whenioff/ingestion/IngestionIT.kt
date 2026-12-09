@@ -4,6 +4,7 @@ import com.kangsiwoo.whenioff.common.auth.ApiTokenFilter
 import com.kangsiwoo.whenioff.common.auth.DefaultUser
 import com.kangsiwoo.whenioff.common.config.WioProperties
 import com.kangsiwoo.whenioff.external.klid.KlidNoDataRegistry
+import com.kangsiwoo.whenioff.external.tago.TagoException
 import com.kangsiwoo.whenioff.external.tago.bus.TagoRouteStop
 import com.kangsiwoo.whenioff.polling.PollingCycleService
 import com.kangsiwoo.whenioff.route.domain.CommuteDirection
@@ -25,6 +26,7 @@ import com.kangsiwoo.whenioff.transit.application.LegDirectionResolver
 import com.kangsiwoo.whenioff.transit.application.TagoArrivalPredictionProvider
 import com.kangsiwoo.whenioff.transit.application.TagoMasterSyncService
 import com.kangsiwoo.whenioff.transit.domain.TransitArrivalObservationRepository
+import com.kangsiwoo.whenioff.transit.domain.TransitArrivalPollRepository
 import com.kangsiwoo.whenioff.transit.domain.TransitLine
 import com.kangsiwoo.whenioff.transit.domain.TransitLineRepository
 import com.kangsiwoo.whenioff.transit.domain.TransitLineStopRepository
@@ -36,6 +38,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.mockito.Mockito
 import org.mockito.Mockito.doThrow
 import org.springframework.beans.factory.annotation.Autowired
@@ -80,6 +83,8 @@ class IngestionIT {
     @Autowired lateinit var lineStopRepository: TransitLineStopRepository
 
     @Autowired lateinit var arrivalRepository: TransitArrivalObservationRepository
+
+    @Autowired lateinit var pollRepository: TransitArrivalPollRepository
 
     @Autowired lateinit var signalRepository: TrafficSignalRepository
 
@@ -198,6 +203,39 @@ class IngestionIT {
         assertEquals(setOf(TagoArrivalPredictionProvider.SOURCE), arrivals.map { it.source }.toSet())
         assertEquals(setOf(boardStop.id), arrivals.map { it.stop.id }.toSet())
         assertTrue(arrivals.all { it.vehicleNo == null })
+        // 몇 정류장 전인지·차량 유형도 남긴다 (#109)
+        assertEquals(listOf(37, 43), arrivals.sortedBy { it.predictedArrivalAt }.map { it.stopsAway })
+        assertEquals(setOf("일반차량"), arrivals.map { it.vehicleType }.toSet())
+        val poll = pollRepository.findAll().single { it.transitLine.id == line.id }
+        assertEquals(observedAt, poll.polledAt)
+        assertEquals(boardStop.id, poll.stop.id)
+        assertEquals(2, poll.vehicleCount)
+        assertEquals(TagoArrivalPredictionProvider.SOURCE, poll.source)
+    }
+
+    @Test
+    fun `a successful call with no bus coming is recorded as a poll with zero vehicles`() {
+        masterSync.syncBusRoute(HWASEONG, ROUTE_NO)
+        val line = line(ROUTE_ID)
+        val boardStop = stop(BOARD_NODE)
+        dispatcher.responses[ARRIVAL_OP] = { Fixtures.json(EMPTY_ARRIVALS) }
+
+        assertEquals(emptyList(), arrivalProvider.predict(line, boardStop, "0"))
+
+        assertTrue(arrivalRepository.findAll().none { it.transitLine.id == line.id })
+        assertEquals(0, pollRepository.findAll().single { it.transitLine.id == line.id }.vehicleCount)
+    }
+
+    @Test
+    fun `a failed call leaves no poll behind`() {
+        masterSync.syncBusRoute(HWASEONG, ROUTE_NO)
+        val line = line(ROUTE_ID)
+        val boardStop = stop(BOARD_NODE)
+        dispatcher.responses[ARRIVAL_OP] = { Fixtures.json("tago/service_key_not_registered.json") }
+
+        assertThrows<TagoException> { arrivalProvider.predict(line, boardStop, "0") }
+
+        assertTrue(pollRepository.findAll().none { it.transitLine.id == line.id })
     }
 
     @Test
@@ -674,6 +712,8 @@ class IngestionIT {
         const val ALIGHT_NODE = "GGB233001713"
         const val SEOUL = "1100000000"
         const val UNKNOWN_LINE_ID = -1L
+        const val ARRIVAL_OP = "getSttnAcctoSpcifyRouteBusArvlPrearngeInfoList"
+        const val EMPTY_ARRIVALS = "tago/getSttnAcctoSpcifyRouteBusArvlPrearngeInfoList_empty.json"
 
         val dispatcher = PublicDataFixtureDispatcher()
         val server: MockWebServer =

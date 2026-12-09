@@ -75,7 +75,7 @@ cd backend
 | `wio.retention.dry-run` | `WIO_RETENTION_DRY_RUN` | `false` | 지울 행 수만 로그로 남기고 지우지 않는다 |
 | `wio.retention.gps-days` | | 90 | 도보 구간이 파생된 trip의 GPS, trip 없는 상시 수집분 |
 | `wio.retention.gps-underived-days` | | 365 | 도보 구간이 하나도 파생되지 않은 trip의 GPS 상한 (`gps-days` 이상) |
-| `wio.retention.observation-days` | | 365 | `transit_arrival_observations` |
+| `wio.retention.observation-days` | | 365 | `transit_arrival_observations`, `transit_arrival_polls` |
 | `wio.retention.signal-state-days` | | 30 | `traffic_signal_states` |
 | `wio.retention.batch-size` | | 5000 | DELETE 한 문(=한 커밋)이 지우는 최대 행 수 |
 

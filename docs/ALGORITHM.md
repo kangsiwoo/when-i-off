@@ -212,7 +212,7 @@ def recommend_departure(route, target_arrival_at, p=0.95):
 | 대상 | 원재료 | 방법 |
 |---|---|---|
 | `user_walking_profile` | `walking_segments` (0.3 m/s 미만·3.0 m/s 초과 제외) | 최근 30회 윈도우(`started_at` 기준)의 평균/표준편차. 전역 행도 모든 구간에서 최근 30회. 구간별 행은 `sample_count ≥ 5`부터 사용, 그 전엔 전역 행 |
-| `transit_prediction_calibration` | attempt(차 한 대, 놓친 차 포함)마다 `vehicle_actual_departure_at − vehicle_scheduled_or_predicted_at` | 노선 × 승차 정류장 × 예측 시각의 KST `day_type` × 30분 밴드별 평균/표준편차(전체 샘플). 샘플 5회 미만이면 같은 노선·정류장을 합친 값을 상속 |
+| `transit_prediction_calibration` | attempt(차 한 대, 놓친 차 포함)마다 `vehicle_actual_departure_at − vehicle_scheduled_or_predicted_at` | 노선 × 승차 정류장 × 예측 시각의 KST `day_type` × 30분 밴드별 평균/표준편차(전체 샘플). 샘플 5회 미만이면 같은 노선·정류장을 합친 값을 상속. **표본이 직접 탄 기록뿐이라 하루 1~2건이다** — 폴링한 예측(`transit_arrival_observations`의 `stops_away`, `transit_arrival_polls`)에서 차가 정류장에 온 시각을 추정해 지나간 차 전부를 표본으로 쓰는 것이 다음 단계다 (#109에서 수집 시작) |
 | `transit_travel_time_calibration` | 탄 attempt(`CAUGHT`)의 `alighted_at − vehicle_actual_departure_at` (0초 이하 제외) | 노선 × 승차역 × 하차역 × 출발 시각의 KST `day_type` × 30분 밴드. 나머지 동일 |
 | `walking_segments` | trip/attempt의 인접 사건 시각 + `gps_traces` | DATA_MODEL.md의 규칙으로 파생 |
 | `traffic_signal_cycles` (`PUBLIC_API`) | `traffic_signal_states` 누적 | 커버 교차로는 실시간 상태의 현시 전환 시각에서 `R`, `C`를 추정해 주기 행을 갱신 → 지평선 밖 계산과 폴링이 꺼진 시간대에도 실측 기반 주기를 쓴다. **현재는 커버 교차로가 없어 돌지 않는다** (#30) |

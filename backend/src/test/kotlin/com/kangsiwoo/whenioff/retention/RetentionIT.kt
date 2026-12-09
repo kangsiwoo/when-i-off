@@ -115,6 +115,8 @@ class RetentionIT {
         val (lineId, stopId) = insertLineAndStop()
         insertObservation(lineId, stopId, daysAgo(364))
         insertObservation(lineId, stopId, daysAgo(366))
+        insertPoll(lineId, stopId, daysAgo(364))
+        insertPoll(lineId, stopId, daysAgo(366))
         val signalId = insertSignal()
         insertSignalState(signalId, daysAgo(29))
         insertSignalState(signalId, daysAgo(31))
@@ -122,6 +124,9 @@ class RetentionIT {
         val result = service().run()
 
         assertEquals(1, result.rows(RetentionService.ARRIVAL_OBSERVATIONS))
+        // 조회 기록은 관측과 같은 기간 (#109)
+        assertEquals(1, result.rows(RetentionService.ARRIVAL_POLLS))
+        assertEquals(daysAgo(364), single("SELECT polled_at FROM transit_arrival_polls"))
         assertEquals(1, result.rows(RetentionService.SIGNAL_STATES))
         assertEquals(daysAgo(364), single("SELECT observed_at FROM transit_arrival_observations"))
         assertEquals(daysAgo(29), single("SELECT observed_at FROM traffic_signal_states"))
@@ -131,7 +136,12 @@ class RetentionIT {
         assertEquals(now, last.at)
         assertFalse(last.dryRun)
         assertEquals(
-            mapOf("gps_traces" to 0L, "transit_arrival_observations" to 1L, "traffic_signal_states" to 1L),
+            mapOf(
+                "gps_traces" to 0L,
+                "transit_arrival_observations" to 1L,
+                "transit_arrival_polls" to 1L,
+                "traffic_signal_states" to 1L,
+            ),
             last.rows,
         )
     }
@@ -302,6 +312,22 @@ class RetentionIT {
             stopId,
             observedAt.atOffset(ZoneOffset.UTC),
             observedAt.plusSeconds(300).atOffset(ZoneOffset.UTC),
+        )
+    }
+
+    private fun insertPoll(
+        lineId: Long,
+        stopId: Long,
+        polledAt: Instant,
+    ) {
+        jdbcTemplate.update(
+            """
+            INSERT INTO transit_arrival_polls (transit_line_id, stop_id, polled_at, source, vehicle_count)
+            VALUES (?, ?, ?, 'TAGO_ARVL', 1)
+            """.trimIndent(),
+            lineId,
+            stopId,
+            polledAt.atOffset(ZoneOffset.UTC),
         )
     }
 
