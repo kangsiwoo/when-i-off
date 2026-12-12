@@ -1,10 +1,14 @@
 // Cloudflare Workers 정적 자산 배포 설정 — 소개 페이지(site/)만 올린다. 서버 코드는 없다.
 // 대시보드 Git 연결 시: Build command 비움, Deploy command `npx wrangler deploy`.
+// main 외 브랜치(PR)는 Workers Builds가 `npx wrangler preview`로 브랜치별 Preview를 만든다.
+// 이 명령은 `previews` 블록을 요구한다 (#113). 자산·호환성 설정은 최상위 값을 그대로 쓰고,
+// Preview 전용 바인딩·변수가 없어서 비워 둔다.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "when-i-off",
   "compatibility_date": "2026-10-01",
   "assets": {
     "directory": "./site"
-  }
+  },
+  "previews": {}
 }

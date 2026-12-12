@@ -37,9 +37,15 @@ Cloudflare 대시보드의 기본 생성 흐름은 이제 **Workers**(정적 자
 | Project name | `when-i-off` |
 | Build command | (비움) |
 | Deploy command | `npx wrangler deploy` (기본값) |
+| Preview command | `npx wrangler preview` (기본값, `main` 외 브랜치) |
 
 주소는 `https://when-i-off.<계정 서브도메인>.workers.dev`. `_headers`는 Workers 정적 자산에도 적용되고,
 `site/.assetsignore`가 이 README를 업로드에서 뺀다.
+
+PR 브랜치에 push하면 Workers Builds가 Preview command로 브랜치별 Preview를 만들고, 결과가 PR의
+`Workers Builds: when-i-off` 체크로 붙는다. `wrangler preview`는 설정에 `previews` 블록이 없으면 실패하므로
+`wrangler.jsonc`에 빈 `"previews": {}`를 둔다 (#113). 지우면 모든 PR 체크가 빨갛게 된다. Preview URL은
+기본적으로 공개다 — 이 사이트는 원래 공개 페이지라 그대로 둔다.
 
 **Pages (대안)** — Create 화면 아래의 Pages 링크 → Connect to Git
 
