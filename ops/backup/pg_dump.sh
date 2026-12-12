@@ -56,10 +56,18 @@ esac
 mv "$tmp" "$target"
 log "wrote $target ($(du -h "$target" | cut -f1))"
 
-# 회전: 최신 $keep개만 남긴다. 이 스크립트가 만든 이름 패턴만 건드린다.
-mapfile -t old < <(find "$backup_dir" -maxdepth 1 -type f -name "${db}-*.dump" -printf '%f\n' | sort -r | tail -n +"$((keep + 1))")
-for f in "${old[@]}"; do
-  rm -f -- "${backup_dir:?}/$f"
-  log "rotated out $f"
-done
+# 회전: 최신 $keep개만 남긴다. 이 스크립트가 만든 이름 패턴만 건드린다(`.partial`은 패턴에 안 걸린다).
+# macOS에서도 돌게 bash 3.2·BSD 도구만 쓴다 — mapfile(bash 4+)과 find -printf(GNU)는 없다 (#111).
+# 글롭은 이름순으로 펼쳐지고, 이름이 UTC 타임스탬프라 이름순 = 오래된 것부터다.
+shopt -s nullglob
+dumps=("$backup_dir/${db}"-*.dump)
+shopt -u nullglob
+excess=$((${#dumps[@]} - keep))
+if ((excess > 0)); then
+  for f in "${dumps[@]:0:excess}"; do
+    [[ -f "$f" ]] || continue
+    rm -f -- "$f"
+    log "rotated out ${f##*/}"
+  done
+fi
 log "done (keeping $keep)"
