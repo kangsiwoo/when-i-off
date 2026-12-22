@@ -11,7 +11,7 @@ systemd **사용자** 서비스만 쓴다. Docker를 쓸 수 있으면 루트의
 | `wio-postgres.service` | PostgreSQL 16. 127.0.0.1:5432와 0700 소켓 디렉터리에만 연다 |
 | `wio-backend.service` | Spring Boot. 127.0.0.1:8080 |
 | `wio-web.service` | 데스크톱 화면과 `/api/*` 프록시. 127.0.0.1:8090 |
-| `wio-analytics-nightly.timer` | 03:00 KST. 도보 구간 파생 → 보정 → 평가 |
+| `wio-analytics-nightly.timer` | 03:00 KST. 도보 구간·버스 도착 파생 → 보정 → 평가 |
 | `wio-analytics-recommend.timer` | 10분마다. 시간 창 안인 활성 경로의 추천 |
 | `wio-backup.timer` | 04:00 KST. `pg_dump`, 최근 14개 |
 

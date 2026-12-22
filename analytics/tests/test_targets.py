@@ -148,3 +148,12 @@ def test_input_order_is_kept() -> None:
         [route(route_id=3), route(arrival=None, route_id=1), route(route_id=2)], kst("2026-10-06 08:00")
     )
     assert [p.route.route_id for p in plans] == [3, 1, 2]
+
+
+def test_a_route_without_legs_is_skipped_not_failed() -> None:
+    empty = RouteTarget(
+        route_id=1, name="r1", arrival_time=time(9, 0), day_types=frozenset({DayType.WEEKDAY}), has_legs=False
+    )
+    (planned,) = plan_targets([empty], kst("2026-09-30T08:00"), only_in_window=True)
+    assert isinstance(planned, Skipped)
+    assert planned.reason is SkipReason.NO_LEGS

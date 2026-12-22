@@ -75,7 +75,7 @@ uv run wio-analytics recommend --all-active-routes --only-in-window --now 2026-1
 KST 벽시계)을 운행일에 붙여 목표로 삼는다. 경로 하나 모드(`--route-id` + `--target-arrival-at`)와는 함께 쓸 수
 없다(종료 코드 2). 경로·날짜 선택은 `model/targets.py`의 순수 함수다.
 
-- **건너뛰기**: 목표 시각이 없는 경로(`no_target_time`), 운행일의 `day_type`(공유 공휴일 목록으로 판정, 공휴일은
+- **건너뛰기**: 구간이 없는 경로(`no_legs`), 목표 시각이 없는 경로(`no_target_time`), 운행일의 `day_type`(공유 공휴일 목록으로 판정, 공휴일은
   `SUNDAY_HOLIDAY`)이 경로의 `default_target_day_types`에 없는 경로(`day_type_excluded`), `--only-in-window`일 때
   지금이 창 밖인 경로(`outside_window`)
 - **창**: [목표 − 120분, 목표 + 30분], 양 끝 포함. cron이 10분마다 불러도 창 밖이면 아무것도 안 한다
