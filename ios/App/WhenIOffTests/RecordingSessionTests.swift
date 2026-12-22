@@ -178,7 +178,7 @@ struct RecordingSessionTests {
         session.handle(.regionExited(region(.origin(routeId: 1), session), at: kst(7, 30)))
         let transport = FakeTransport()
         transport.responses = ["POST /api/v1/commute-trips": FakeTransport.json(401, #"{"status":401}"#)]
-        session.outbox.client = client(transport)
+        session.outbox.client = makeClient(transport)
         await session.outbox.flush()
         #expect(session.outbox.summary.paused)
         #expect(session.outbox.summary.pendingCount == 1)
@@ -195,7 +195,7 @@ struct RecordingSessionTests {
         #expect(session.outbox.summary.pendingCount == 0)
     }
 
-    func client(_ transport: FakeTransport) -> APIClient? {
+    func makeClient(_ transport: FakeTransport) -> APIClient? {
         AppConfiguration(baseURL: URL(string: "https://wio.test"), debugAPIToken: nil)
             .client(token: "t", transport: transport)
     }
@@ -225,7 +225,7 @@ struct RecordingSessionTests {
     @Test func leavingEarlyCancelsTheAlertAndCancellingTheTripBringsItBack() async throws {
         let session = try makeSession()
         session.updateRoutes([Sample.toWork], names: [1: "출근"])
-        let client = try #require(client(recommending()))
+        let client = try #require(makeClient(recommending()))
         await session.refreshDepartureAlerts(client: client, scheduler: notifier)
         #expect(notifier.alerts.count == 1)
 
@@ -249,7 +249,7 @@ struct RecordingSessionTests {
         let session = try makeSession()
         session.updateRoutes([Sample.toWork], names: [1: "출근"])
         let transport = recommending()
-        let client = try #require(client(transport))
+        let client = try #require(makeClient(transport))
         await session.refreshDepartureAlerts(client: client, scheduler: notifier)
 
         transport.responses["GET /api/v1/commute-routes/1/recommendation/latest"] = FakeTransport.json(
@@ -264,7 +264,7 @@ struct RecordingSessionTests {
     @Test func alertOfADeactivatedRouteIsRemoved() async throws {
         let session = try makeSession()
         session.updateRoutes([Sample.toWork], names: [1: "출근"])
-        let client = try #require(client(recommending()))
+        let client = try #require(makeClient(recommending()))
         await session.refreshDepartureAlerts(client: client, scheduler: notifier)
         #expect(notifier.alerts.count == 1)
 
@@ -301,7 +301,7 @@ struct RecordingSessionTests {
             + #""createdAt":"2026-09-01T00:00:00Z"}"#
         let session = try makeSession()
         let transport = FakeTransport()
-        let client = try #require(client(transport))
+        let client = try #require(makeClient(transport))
 
         transport.responses = [
             "GET /api/v1/commute-routes": FakeTransport.json(200, "[\(route)]"),
@@ -324,7 +324,7 @@ struct RecordingSessionTests {
     @Test func departureAlertIsScheduledOnceAndNotRepeatedAfterItFired() async throws {
         let session = try makeSession()
         session.updateRoutes([Sample.toWork], names: [1: "출근"])
-        let client = try #require(client(recommending()))
+        let client = try #require(makeClient(recommending()))
 
         let next = await session.refreshDepartureAlerts(client: client, scheduler: notifier)
         let alert = try #require(notifier.alerts["wio.departure.1.2026-09-28"])
@@ -347,7 +347,7 @@ struct RecordingSessionTests {
         let first = try makeSession()
         first.updateRoutes([Sample.toWork], names: [1: "출근"])
         let transport = recommending()
-        let client = try #require(client(transport))
+        let client = try #require(makeClient(transport))
         await first.refreshDepartureAlerts(client: client, scheduler: notifier)
 
         notifier.alerts = [:]  // 07:55에 울렸다
@@ -374,7 +374,7 @@ struct RecordingSessionTests {
         let session = try makeSession()
         session.updateRoutes([Sample.toWork], names: [1: "출근"])
         let transport = recommending()
-        let client = try #require(client(transport))
+        let client = try #require(makeClient(transport))
         await session.refreshDepartureAlerts(client: client, scheduler: notifier)
         let scheduled = notifier.alerts
 
@@ -389,7 +389,7 @@ struct RecordingSessionTests {
     @Test func stateSavedByThePreviousVersionStillLoads() async throws {
         let session = try makeSession()
         session.updateRoutes([Sample.toWork], names: [1: "출근"])
-        let client = try #require(client(recommending()))
+        let client = try #require(makeClient(recommending()))
         await session.refreshDepartureAlerts(client: client, scheduler: notifier)
 
         let url = directory.appendingPathComponent("recording.json")
