@@ -194,13 +194,32 @@ CREATE TABLE transit_arrival_observations (
     stop_id                 BIGINT NOT NULL REFERENCES transit_stops(id) ON DELETE CASCADE,
     observed_at             TIMESTAMPTZ NOT NULL,   -- 이 예측을 계산/조회한 시각
     predicted_arrival_at    TIMESTAMPTZ NOT NULL,   -- 그 시점의 도착 예정 시각
-    source                  TEXT NOT NULL,          -- 예: 'KLID_RTM_LOC_ETA'
+    source                  TEXT NOT NULL,          -- 예: 'TAGO_ARVL'
     vehicle_no              TEXT,
-    created_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- 몇 정류장 전인지(TAGO arrprevstationcnt)와 차량 유형(vehicletp) (V9 #109). NULL = V9 이전 행 또는 TAGO가 안 줌
+    stops_away              INT
+        CONSTRAINT chk_transit_arrival_observations_stops_away CHECK (stops_away >= 0),
+    vehicle_type            TEXT
 );
 
 CREATE INDEX idx_arrival_obs_lookup
     ON transit_arrival_observations(transit_line_id, stop_id, observed_at);
+
+-- 성공한 도착예측 조회마다 한 행, 받은 차가 0대여도 (V9 #109). 실패한 조회는 남기지 않는다.
+-- polled_at은 그 조회로 쌓인 관측의 observed_at과 같은 값이다.
+CREATE TABLE transit_arrival_polls (
+    id              BIGSERIAL PRIMARY KEY,
+    transit_line_id BIGINT NOT NULL REFERENCES transit_lines(id) ON DELETE CASCADE,
+    stop_id         BIGINT NOT NULL REFERENCES transit_stops(id) ON DELETE CASCADE,
+    polled_at       TIMESTAMPTZ NOT NULL,
+    source          TEXT NOT NULL,
+    vehicle_count   INT NOT NULL CONSTRAINT chk_transit_arrival_polls_vehicle_count CHECK (vehicle_count >= 0),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_arrival_polls_lookup
+    ON transit_arrival_polls(transit_line_id, stop_id, polled_at);
 
 -- 신호 주기 모델. 실시간 신호(traffic_signal_states)가 없는 지역의 fallback.
 CREATE TABLE traffic_signal_cycles (
@@ -356,6 +375,43 @@ CREATE TABLE transit_travel_time_calibration (
     sample_count        INT NOT NULL DEFAULT 0,
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (transit_line_id, board_stop_id, alight_stop_id, day_type, time_band_start, time_band_end)
+);
+
+-- 폴링 기록에서 추정한 "그 차가 정류장에 온 시각". 차 한 대가 한 행 (V10 #117, Analytics `derive-arrivals`가 채움).
+-- 마지막으로 보인 조회(last_seen_at)와 처음으로 안 보인 조회(gone_at) 사이에 도착했고 arrived_at은 그 가운데다.
+CREATE TABLE transit_inferred_arrivals (
+    id                BIGSERIAL PRIMARY KEY,
+    transit_line_id   BIGINT NOT NULL REFERENCES transit_lines(id) ON DELETE CASCADE,
+    stop_id           BIGINT NOT NULL REFERENCES transit_stops(id) ON DELETE CASCADE,
+    arrived_at        TIMESTAMPTZ NOT NULL,
+    first_seen_at     TIMESTAMPTZ NOT NULL,
+    last_seen_at      TIMESTAMPTZ NOT NULL,
+    gone_at           TIMESTAMPTZ NOT NULL,
+    seq               INT NOT NULL DEFAULT 1 CHECK (seq >= 1),   -- 같은 조회에서 함께 사라진 차의 순번
+    observation_count INT NOT NULL CHECK (observation_count >= 1),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_transit_inferred_arrivals_order
+        CHECK (first_seen_at <= last_seen_at AND last_seen_at < gone_at
+               AND arrived_at BETWEEN last_seen_at AND gone_at),
+    UNIQUE (transit_line_id, stop_id, last_seen_at, seq)
+);
+
+CREATE INDEX idx_inferred_arrivals_lookup
+    ON transit_inferred_arrivals(transit_line_id, stop_id, arrived_at);
+
+-- 예측 시점에서 도착까지 남은 시간 구간 [lead_start_sec, lead_end_sec)별 예측 오차: 실제 - 예측 (V10 #117)
+CREATE TABLE transit_lead_time_calibration (
+    id              BIGSERIAL PRIMARY KEY,
+    transit_line_id BIGINT NOT NULL REFERENCES transit_lines(id) ON DELETE CASCADE,
+    stop_id         BIGINT NOT NULL REFERENCES transit_stops(id) ON DELETE CASCADE,
+    lead_start_sec  INT NOT NULL CHECK (lead_start_sec >= 0),
+    lead_end_sec    INT NOT NULL,
+    bias_sec        INT NOT NULL,
+    stddev_sec      INT NOT NULL CHECK (stddev_sec > 0),
+    sample_count    INT NOT NULL CHECK (sample_count >= 1),      -- 관측 수가 아니라 차 대수
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_transit_lead_time_calibration_range CHECK (lead_end_sec > lead_start_sec),
+    UNIQUE (transit_line_id, stop_id, lead_start_sec)
 );
 
 -- ============================================================
