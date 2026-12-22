@@ -176,9 +176,9 @@ function LeadTimeTable({
         <table className="keep-first" aria-label="남은 시간별 예측 오차">
           <thead>
             <tr>
-              <th>예측을 본 때</th>
-              <th>실제로는</th>
-              <th>흔들림 (±σ)</th>
+              <th>도착까지</th>
+              <th>평균 도착</th>
+              <th>흔들림</th>
               <th>지나간 차</th>
             </tr>
           </thead>
@@ -188,7 +188,7 @@ function LeadTimeTable({
                 key={r.leadStartSec}
                 className={isLowSample(r.sampleCount, minSamples) ? "low-sample" : undefined}
               >
-                <td>도착 {leadLabel(r)}</td>
+                <td>{leadLabel(r)}</td>
                 <td>{biasText(r.biasSec)}</td>
                 <td>±{formatDuration(r.stddevSec)}</td>
                 <td>
@@ -200,8 +200,8 @@ function LeadTimeTable({
         </table>
       </div>
       <p className="muted small">
-        흔들림은 표준편차입니다. 차 세 대 중 두 대쯤은 평균에서 이만큼 안에 옵니다. 갱신{" "}
-        {formatKst(latestUpdate(rows))}
+        도착 몇 분 전에 본 예측이 실제와 얼마나 달랐는지입니다. 흔들림은 표준편차(σ)로, 차 세 대 중
+        두 대쯤은 평균에서 이만큼 안에 옵니다. 갱신 {formatKst(latestUpdate(rows))}
       </p>
     </>
   );

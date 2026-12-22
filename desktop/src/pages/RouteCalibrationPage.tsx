@@ -211,6 +211,12 @@ function TransitLeg({
         label={fallbackLabel(leg.predictionRows.length, prediction)}
         text={formatSecSpread(prediction.value.mean, prediction.value.stddev, true)}
       />
+      {mode === "BUS" && (
+        <p className="muted small">
+          실시간으로 보이는 버스에는 아래 "남은 시간별 예측 오차"를 먼저 씁니다. 그 구간에 지나간
+          차가 {minSamples}대 미만이면 이 값을 씁니다.
+        </p>
+      )}
 
       <h3>차내 시간 (승차 → 하차)</h3>
       {leg.travelTimeRows.length === 0 ? (

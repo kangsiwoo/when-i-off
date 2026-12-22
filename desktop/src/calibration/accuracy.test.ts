@@ -64,9 +64,9 @@ describe("wording", () => {
   });
 
   it("says late for a positive bias and early for a negative one", () => {
-    expect(biasText(60)).toBe("평균 1분 늦게 옴");
-    expect(biasText(-75)).toBe("평균 1분 15초 일찍 옴");
-    expect(biasText(0)).toBe("예측대로 옴");
+    expect(biasText(60)).toBe("1분 늦게");
+    expect(biasText(-75)).toBe("1분 15초 일찍");
+    expect(biasText(0)).toBe("예측대로");
   });
 });
 

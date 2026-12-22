@@ -46,10 +46,10 @@ export function leadLabel(row: Pick<LeadTimeCalibrationRow, "leadStartSec" | "le
   return `${formatDuration(start)}~${formatDuration(end)} 전`;
 }
 
-/** 실제 − 예측을 말로: 양수면 늦게, 음수면 일찍 온다. */
+/** 실제 − 예측의 평균을 말로: 양수면 늦게, 음수면 일찍 온다. 휴대폰 폭의 표 한 칸에 들어가게 짧게 쓴다. */
 export function biasText(biasSec: number): string {
-  if (biasSec === 0) return "예측대로 옴";
-  return `평균 ${formatDuration(Math.abs(biasSec))} ${biasSec > 0 ? "늦게" : "일찍"} 옴`;
+  if (biasSec === 0) return "예측대로";
+  return `${formatDuration(Math.abs(biasSec))} ${biasSec > 0 ? "늦게" : "일찍"}`;
 }
 
 /** 표 전체의 갱신 시각: 가장 늦게 바뀐 행의 것. 배치는 값이 바뀐 행만 고쳐 쓰므로 행마다 다를 수 있다. */
