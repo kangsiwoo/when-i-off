@@ -1,0 +1,21 @@
+[Unit]
+Description=when-i-off backend
+Wants=wio-postgres.service
+After=wio-postgres.service
+# 네트워크나 DB가 늦게 떠도 포기하지 않고 계속 다시 띄운다
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/when-i-off/env
+# 루프백에만 연다. 밖에서는 wio-web(과 그 앞의 TLS 프록시)을 거친다.
+Environment=SERVER_ADDRESS=127.0.0.1 SERVER_PORT=8080
+ExecStart=%h/when-i-off/java/current/bin/java -Xmx512m -XX:+ExitOnOutOfMemoryError -jar %h/when-i-off/current/backend.jar
+# JVM은 SIGTERM으로 끝나면 143을 돌려준다
+SuccessExitStatus=143
+Restart=always
+RestartSec=10
+MemoryMax=1G
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

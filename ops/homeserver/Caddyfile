@@ -1,0 +1,45 @@
+# 데스크톱 웹(정적 파일)과 /api 프록시. 루프백에만 연다 — TLS와 도메인은 앞단 프록시가 맡는다.
+# /api/*만 backend로 넘긴다. swagger·api-docs·actuator는 여기서 끊긴다.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+http://:8090 {
+	bind 127.0.0.1
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# OSM 타일 서버는 Referer가 없으면 막는다 — no-referrer로 바꾸지 않는다
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle /healthz {
+		rewrite * /actuator/health
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# 빌드 산출물은 이름에 해시가 있다. 없는 파일은 index.html로 감추지 않고 404를 준다 —
+	# 배포 뒤 옛 화면을 띄워 둔 브라우저가 HTML을 스크립트로 읽지 않게 한다.
+	handle /assets/* {
+		root * {$WIO_WEB_ROOT}
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * {$WIO_WEB_ROOT}
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

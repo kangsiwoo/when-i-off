@@ -1,0 +1,12 @@
+[Unit]
+Description=when-i-off departure recommendations (active routes inside their window)
+Wants=wio-postgres.service
+After=wio-postgres.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/when-i-off/env
+WorkingDirectory=%h/when-i-off/current/analytics
+ExecStart=%h/when-i-off/current/analytics/.venv/bin/wio-analytics recommend --all-active-routes --only-in-window
+MemoryMax=1G
+TimeoutStartSec=300

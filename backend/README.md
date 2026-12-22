@@ -38,6 +38,8 @@ cd backend
 
 정지는 `docker compose down`, 데이터까지 지우려면 `docker compose down -v`.
 
+Docker 없이 항상 켜 두는 서버에 올리려면 [`ops/homeserver`](../ops/homeserver/README.md).
+
 - Health: `http://localhost:8080/actuator/health` (인증 없음)
 - Swagger UI: `http://localhost:8080/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`)
 - API를 바꾸면 `./gradlew exportOpenApi`로 `desktop/openapi.json`을 다시 쓰고 desktop 타입도 재생성한다

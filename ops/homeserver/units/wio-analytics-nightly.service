@@ -1,0 +1,14 @@
+[Unit]
+Description=when-i-off analytics nightly (derive -> calibrate -> evaluate)
+Wants=wio-postgres.service
+After=wio-postgres.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/when-i-off/env
+WorkingDirectory=%h/when-i-off/current/analytics
+# 순서가 중요하다. 앞이 실패하면 뒤는 돌지 않는다 (analytics/cron.example과 같은 내용).
+ExecStart=/bin/sh -c 'exec .venv/bin/wio-analytics derive-walking-segments --from "$(TZ=Asia/Seoul date -d "30 days ago" +%%F)"'
+ExecStart=%h/when-i-off/current/analytics/.venv/bin/wio-analytics calibrate
+ExecStart=%h/when-i-off/current/analytics/.venv/bin/wio-analytics evaluate
+MemoryMax=1G
