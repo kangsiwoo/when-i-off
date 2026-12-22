@@ -130,7 +130,8 @@ def load_route(conn: Connection, route_id: int) -> CommuteRoute:
 
 
 _ACTIVE_TARGETS_SQL = """
-SELECT id, name, default_target_arrival_time, default_target_day_types::text[]
+SELECT id, name, default_target_arrival_time, default_target_day_types::text[],
+       EXISTS (SELECT 1 FROM route_legs WHERE route_legs.commute_route_id = commute_routes.id)
 FROM commute_routes
 WHERE is_active
 ORDER BY id
@@ -148,6 +149,7 @@ def load_active_route_targets(conn: Connection) -> list[RouteTarget]:
             name=str(row[1]),
             arrival_time=row[2],
             day_types=frozenset(DayType(value) for value in row[3]),
+            has_legs=bool(row[4]),
         )
         for row in rows
     ]
