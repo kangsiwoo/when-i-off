@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Any
 
@@ -211,7 +211,7 @@ def save_walking_profiles(conn: Connection, profiles: list[WalkingProfile]) -> U
     params = [
         (p.user_id, p.route_leg_id, p.avg_speed_mps, p.stddev_speed_mps, p.sample_count) for p in profiles
     ]
-    return _sync(conn, _WALKING_KEYS_SQL, keys, _UPSERT_WALKING_SQL, params, "user_walking_profile")
+    return sync_rows(conn, _WALKING_KEYS_SQL, keys, _UPSERT_WALKING_SQL, params, "user_walking_profile")
 
 
 def save_prediction_calibrations(conn: Connection, rows: list[PredictionCalibration]) -> UpsertCounts:
@@ -219,7 +219,7 @@ def save_prediction_calibrations(conn: Connection, rows: list[PredictionCalibrat
     params = [
         (r.transit_line_id, r.stop_id, *_band(r.band), r.bias_sec, r.stddev_sec, r.sample_count) for r in rows
     ]
-    return _sync(
+    return sync_rows(
         conn, _PREDICTION_KEYS_SQL, keys, _UPSERT_PREDICTION_SQL, params, "transit_prediction_calibration"
     )
 
@@ -238,25 +238,31 @@ def save_travel_time_calibrations(conn: Connection, rows: list[TravelTimeCalibra
         )
         for r in rows
     ]
-    return _sync(conn, _TRAVEL_KEYS_SQL, keys, _UPSERT_TRAVEL_SQL, params, "transit_travel_time_calibration")
+    return sync_rows(
+        conn, _TRAVEL_KEYS_SQL, keys, _UPSERT_TRAVEL_SQL, params, "transit_travel_time_calibration"
+    )
 
 
 def _band(band: BandKey) -> tuple[str, Any, Any]:
     return str(band.day_type), band.time_band_start, band.time_band_end
 
 
-def _sync(
+def sync_rows(
     conn: Connection,
     keys_sql: str,
     keys: AbstractSet[tuple[Any, ...]],
     upsert_sql: str,
     params: Sequence[tuple[Any, ...]],
     table: str,
+    keys_params: Mapping[str, Any] | None = None,
 ) -> UpsertCounts:
-    """이번에 낸 키에 없는 행을 지우고, 나머지는 upsert한다. 키의 모양은 `keys_sql`의 id 뒤 열과 같다."""
+    """이번에 낸 키에 없는 행을 지우고, 나머지는 upsert한다. 키의 모양은 `keys_sql`의 id 뒤 열과 같다.
+
+    `keys_sql`이 테이블의 일부만 읽으면(`keys_params`) 지우는 것도 그 안에서만이다.
+    """
     created = updated = 0
     with conn.cursor() as cur:
-        cur.execute(keys_sql)
+        cur.execute(keys_sql, keys_params)
         stale = [int(row[0]) for row in cur.fetchall() if tuple(row[1:]) not in keys]
         deleted = 0
         if stale:

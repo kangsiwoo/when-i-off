@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, NoReturn
 
 import typer
 
 from whenioff_analytics import defaults
-from whenioff_analytics.daytype import KST, UTC, kst_date_of
+from whenioff_analytics.daytype import KST, UTC, kst_date_of, kst_wall_clock_to_instant
+from whenioff_analytics.io.arrivals import StopKey, load_polls, save_inferred_arrivals
 from whenioff_analytics.io.calibration import (
     load_attempt_samples,
     load_walk_samples,
@@ -27,6 +28,7 @@ from whenioff_analytics.io.evaluation import (
 )
 from whenioff_analytics.io.routes import RouteNotFoundError, load_active_route_targets
 from whenioff_analytics.io.walking import UpsertCounts, load_trip_events, save_walking_segments
+from whenioff_analytics.model.arrivals import InferredArrival, NoArrival, Poll, infer_arrivals
 from whenioff_analytics.model.calibration import (
     prediction_calibrations,
     travel_time_calibrations,
@@ -141,7 +143,12 @@ def recommend(
     typer.echo(f"departure_recommendations id={row_id} ({outcome})")
 
 
-RECOMMEND_ERRORS = (NoFeasibleVehicleError, NoCandidateVehiclesError, IncompleteLegError, RouteNotFoundError)
+RECOMMEND_ERRORS = (
+    NoFeasibleVehicleError,
+    NoCandidateVehiclesError,
+    IncompleteLegError,
+    RouteNotFoundError,
+)
 """경로 하나의 계산이 실패한 것. 일괄 모드에서는 그 경로만 실패로 세고 다음 경로로 간다."""
 
 
@@ -304,6 +311,53 @@ def derive_walking_segments_command(
             return
         counts = save_walking_segments(conn, [t.commute_trip_id for t in trips], segments)
     typer.echo(f"walking_segments: {_counts(counts)}")
+
+
+TRACK_LOOKBACK = timedelta(hours=2)
+"""`--from` 앞쪽을 더 읽는 폭. 자정에 이미 보이던 차의 첫 관측까지 이어야 전체로 돌린 결과와 같다 (한 차가
+목록에 보이는 시간은 길어야 40분 남짓)."""
+
+
+@app.command("derive-arrivals")
+def derive_arrivals_command(
+    date_from: Annotated[
+        str | None,
+        typer.Option(
+            "--from", help="이 날짜(KST) 0시 이후에 마지막으로 보인 차부터 (YYYY-MM-DD). 없으면 전체"
+        ),
+    ] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="계산만 하고 DB에 쓰지 않는다")] = False,
+) -> None:
+    """폴링 기록에서 차마다 도착 시각을 추정해 `transit_inferred_arrivals`에 upsert한다 (#117)."""
+    start = _parse_date(date_from, "--from")
+    since = None if start is None else kst_wall_clock_to_instant(start, time(0, 0))
+
+    with connect() as conn:
+        polls = load_polls(conn, None if since is None else since - TRACK_LOOKBACK)
+        arrivals, skipped = _infer_all(polls)
+        if since is not None:
+            arrivals = {k: [a for a in found if a.last_seen_at >= since] for k, found in arrivals.items()}
+        window = f"from {start}" if start else "all"
+        typer.echo(f"polls {sum(map(len, polls.values()))}, line-stop pairs {len(polls)} ({window})")
+        typer.echo(f"  arrivals {sum(map(len, arrivals.values()))}")
+        typer.echo(f"  not used {skipped.total()}{_breakdown(skipped.elements())}")
+        if dry_run:
+            conn.rollback()
+            typer.echo("dry-run: nothing written")
+            return
+        counts = save_inferred_arrivals(conn, since, arrivals)
+    typer.echo(f"transit_inferred_arrivals: {_counts(counts)}")
+
+
+def _infer_all(
+    polls: dict[StopKey, list[Poll]],
+) -> tuple[dict[StopKey, list[InferredArrival]], Counter[NoArrival]]:
+    arrivals: dict[StopKey, list[InferredArrival]] = {}
+    skipped: Counter[NoArrival] = Counter()
+    for key, found in polls.items():
+        arrivals[key], reasons = infer_arrivals(found)
+        skipped += reasons
+    return arrivals, skipped
 
 
 @app.command()
