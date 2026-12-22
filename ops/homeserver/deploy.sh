@@ -19,10 +19,15 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 # 원격은 서버의 기본 위치(~/when-i-off)를 쓴다.
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "$@"; }
 
+# 배포본이 아직 없을 때도 쓰는 서버 쪽 스크립트를 올린다.
+send_scripts() {
+  remote 'umask 077; mkdir -p ~/when-i-off/.incoming'
+  rsync -a --delete "$repo/ops/homeserver/" "$host:when-i-off/.incoming/homeserver/"
+}
+
 cmd_setup() {
   log "서버 준비"
-  remote 'mkdir -p ~/when-i-off/.incoming'
-  rsync -a --delete "$repo/ops/homeserver/" "$host:when-i-off/.incoming/homeserver/"
+  send_scripts
   remote 'bash ~/when-i-off/.incoming/homeserver/setup.sh ~/when-i-off/.incoming/homeserver/units'
 }
 
@@ -40,7 +45,9 @@ cmd_keys() {
     }
     END { for (n in last) if (last[n] != "") print n "=" last[n] }
   ' "$file" | remote '
-    set -eu; umask 077; env=~/when-i-off/env; new=$(mktemp ~/when-i-off/.env.XXXXXX); incoming=$(cat)
+    set -eu; umask 077; env=~/when-i-off/env
+    [ -f "$env" ] || { cat >/dev/null; echo "서버에 env가 없다. deploy.sh setup을 먼저 돌린다" >&2; exit 1; }
+    new=$(mktemp ~/when-i-off/.env.XXXXXX); incoming=$(cat)
     names=$(printf "%s\n" "$incoming" | cut -d= -f1)
     grep -vE "^($(printf "%s" "$names" | paste -sd"|" -))=" "$env" >"$new" || true
     printf "%s\n" "$incoming" >>"$new"; mv "$new" "$env"
@@ -52,23 +59,10 @@ cmd_restore() {
   local file="${1:?usage: deploy.sh restore <dump> [--force]}" force="${2:-}"
   [[ "$(head -c 5 "$file")" == PGDMP ]] || die "pg_dump -Fc 파일이 아니다: $file"
   log "DB 복원: $(basename "$file")"
+  [[ -z "$force" || "$force" == --force ]] || die "모르는 옵션: $force"
+  send_scripts
   # shellcheck disable=SC2029 # $force는 여기서 펼친다
-  remote "force='$force' bash -c '
-    set -euo pipefail
-    h=~/when-i-off; bin=\$h/pg/current/usr/lib/postgresql/16/bin
-    export LD_LIBRARY_PATH=\$h/pg/current/usr/lib/x86_64-linux-gnu PGHOST=\$h/run PGUSER=wio PGDATABASE=when_i_off
-    tables=\$(\$bin/psql -qAt -c \"SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()\")
-    if [ \"\$tables\" != 0 ] && [ \"\$force\" != --force ]; then
-      cat >/dev/null; echo \"이미 테이블이 \$tables개 있다. 덮어쓰려면 --force\" >&2; exit 1
-    fi
-    was=\$(systemctl --user is-active wio-backend.service || true)
-    systemctl --user stop wio-backend.service 2>/dev/null || true
-    if [ \"\$tables\" != 0 ]; then \$bin/pg_dump -Fc --no-owner -f \$h/backups/before-restore-\$(date -u +%Y%m%dT%H%M%SZ).dump; fi
-    \$bin/pg_restore -d when_i_off --clean --if-exists --no-owner --no-acl --single-transaction --exit-on-error
-    \$bin/psql -qAt -c \"SET client_min_messages = error\" -c \"ANALYZE\"
-    if [ \"\$was\" = active ]; then systemctl --user start wio-backend.service; fi
-    echo \"restored: \$(\$bin/psql -qAt -c \"SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()\") tables\"
-  '" <"$file"
+  remote "bash ~/when-i-off/.incoming/homeserver/restore.sh $force" <"$file"
 }
 
 cmd_release() {
@@ -79,7 +73,14 @@ cmd_release() {
   log "빌드 $id"
   (cd "$repo/backend" && ./gradlew -q bootJar -x test) &
   local jar_pid=$!
-  (cd "$repo/desktop" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund --silent; } && npm run -s build >/dev/null) || die "데스크톱 빌드 실패"
+  (
+    cd "$repo/desktop" || exit 1 # `|| die`가 붙은 괄호 안에서는 set -e가 꺼진다
+    # 잠금 파일이 바뀌었으면 다시 설치한다. 안 그러면 옛 의존성으로 빌드한 화면이 새 커밋 이름으로 나간다.
+    if [[ ! -f node_modules/.package-lock.json || package-lock.json -nt node_modules/.package-lock.json ]]; then
+      npm ci --no-audit --no-fund --silent || exit 1
+    fi
+    npm run -s build >/dev/null
+  ) || die "데스크톱 빌드 실패"
   wait "$jar_pid" || die "백엔드 빌드 실패"
 
   stage="$(mktemp -d)"
@@ -106,7 +107,9 @@ bash "releases/$id/ops/homeserver/setup.sh" "releases/$id/ops/homeserver/units"
 (cd "releases/$id/analytics" && UV_CACHE_DIR="$h/.uv-cache" UV_PYTHON_DOWNLOADS=never "$h/bin/uv" sync --quiet --locked --no-dev --python /usr/bin/python3)
 previous="$(readlink current 2>/dev/null || true)"
 
+# 유닛도 함께 바꾼다. 새 유닛이 문제였다면 코드만 되돌려서는 살아나지 않는다.
 switch() {
+  bash "releases/$id/ops/homeserver/install-units.sh" "$1/ops/homeserver/units"
   ln -sfn "$1" current.new && mv -T current.new current
   systemctl --user restart wio-backend.service wio-web.service
 }

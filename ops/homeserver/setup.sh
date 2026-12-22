@@ -31,7 +31,6 @@ trap 'rm -rf "$tmp"' EXIT
 # --- Postgres 16: apt가 서명을 확인한 패키지를 내려받아 푼다. 새 마이너 버전이 나오면 다시 돌릴 때 갈아탄다.
 pg_version="$(apt-cache policy postgresql-16 | awk '/Candidate:/{print $2}')"
 [[ -n "$pg_version" && "$pg_version" != "(none)" ]] || die "apt 목록에 postgresql-16이 없다 (Ubuntu 24.04 기준)"
-pg_changed=0
 if [[ ! -d "$home/pg/$pg_version" ]]; then
   log "postgresql-16 $pg_version"
   mkdir -p "$tmp/debs" "$tmp/pgroot"
@@ -39,12 +38,9 @@ if [[ ! -d "$home/pg/$pg_version" ]]; then
   for deb in "$tmp"/debs/*.deb; do dpkg-deb -x "$deb" "$tmp/pgroot"; done
   mv "$tmp/pgroot" "$home/pg/$pg_version"
 fi
-if [[ "$(readlink "$home/pg/current" 2>/dev/null || true)" != "$pg_version" ]]; then
-  ln -sfn "$pg_version" "$home/pg/current"
-  pg_changed=1
-fi
-pg_bin="$home/pg/current/usr/lib/postgresql/16/bin"
-export LD_LIBRARY_PATH="$home/pg/current/usr/lib/x86_64-linux-gnu"
+# pg/current는 맨 끝에서, 다시 띄우기 직전에 바꾼다. 여기서는 새 버전이 돌 수 있는지만 본다.
+pg_bin="$home/pg/$pg_version/usr/lib/postgresql/16/bin"
+export LD_LIBRARY_PATH="$home/pg/$pg_version/usr/lib/x86_64-linux-gnu"
 missing="$(ldd "$pg_bin/postgres" "$pg_bin/psql" "$pg_bin/pg_dump" | awk '/not found/{print $1}' | sort -u)"
 [[ -z "$missing" ]] || die "postgres에 필요한 라이브러리가 없다: $missing"
 
@@ -114,25 +110,32 @@ ENV
 fi
 chmod 600 "$home/env"
 
-# --- 서비스 등록. 백엔드·타이머는 배포본이 올라온 뒤 deploy.sh release가 켠다.
-# 유닛은 %h/when-i-off를 가리킨다. WIO_HOME을 바꿨으면 그 경로로 치환한다.
-unit_dir="$HOME/.config/systemd/user"
-mkdir -p "$unit_dir"
-for unit in "$units_src"/wio-*; do
-  sed "s#%h/when-i-off#$home#g" "$unit" >"$tmp/unit"
-  install -m 644 "$tmp/unit" "$unit_dir/$(basename "$unit")"
-done
-systemctl --user daemon-reload
-systemctl --user enable -q wio-postgres.service
-if ((pg_changed)); then systemctl --user restart wio-postgres.service; else systemctl --user start wio-postgres.service; fi
+db_password="$(sed -n 's/^WIO_DB_PASSWORD=//p' "$home/env")"
+[[ -n "$db_password" ]] && grep -q '^WIO_API_TOKEN=.' "$home/env" ||
+  die "$home/env에 WIO_DB_PASSWORD나 WIO_API_TOKEN이 없다. 지우고 다시 돌리면 새로 만든다"
 
-psql=("$pg_bin/psql" -h "$home/run" -U postgres -v ON_ERROR_STOP=1 -qAt)
-if [[ -z "$("${psql[@]}" -d postgres -c "SELECT 1 FROM pg_roles WHERE rolname = 'wio'")" ]]; then
-  log "role·database"
-  # 비밀번호를 명령행(ps에 보인다)에 싣지 않고 표준 입력으로 준다.
-  password="$(sed -n 's/^WIO_DB_PASSWORD=//p' "$home/env")"
-  printf "CREATE ROLE wio LOGIN PASSWORD '%s';\n" "$password" | "${psql[@]}" -d postgres
-  "${psql[@]}" -d postgres -c "CREATE DATABASE when_i_off OWNER wio"
+# --- Postgres 띄우기. 나머지 유닛은 배포본마다 달라서 deploy.sh release가 전환할 때 깐다.
+bash "$(dirname "${BASH_SOURCE[0]}")/install-units.sh" "$units_src" wio-postgres.service
+systemctl --user enable -q wio-postgres.service
+ln -sfn "$pg_version" "$home/pg/current"
+# 심볼릭 링크가 아니라 지금 도는 실행 파일로 판단한다. 지난번에 중간에 멈췄어도 옛 버전이 계속 도는 일이 없다.
+pg_pid="$(systemctl --user show wio-postgres.service -p MainPID --value)"
+if [[ "$pg_pid" != 0 && "$(readlink "/proc/$pg_pid/exe")" != "$(readlink -f "$pg_bin/postgres")" ]]; then
+  systemctl --user restart wio-postgres.service
+else
+  systemctl --user start wio-postgres.service
+fi
+
+psql=("$pg_bin/psql" -h "$home/run" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt)
+if [[ -z "$("${psql[@]}" -c "SELECT 1 FROM pg_roles WHERE rolname = 'wio'")" ]]; then
+  log "role"
+  "${psql[@]}" -c "CREATE ROLE wio LOGIN"
+fi
+# env가 기준이다. 비밀번호를 명령행(ps에 보인다)에 싣지 않고 표준 입력으로 준다.
+printf "ALTER ROLE wio PASSWORD '%s';\n" "$db_password" | "${psql[@]}"
+if [[ -z "$("${psql[@]}" -c "SELECT 1 FROM pg_database WHERE datname = 'when_i_off'")" ]]; then
+  log "database"
+  "${psql[@]}" -c "CREATE DATABASE when_i_off OWNER wio"
 fi
 
 [[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" == yes ]] ||
