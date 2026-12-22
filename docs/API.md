@@ -122,7 +122,8 @@
    번호로 한 번 더
 3. 노선마다 경유 정류장에서 승차·하차를 고른다 — 구간 좌표에서 120m 안, 같은 방향(`updowncd`), 하차가 승차보다 뒤,
    미정차(통과) 정류장 제외. TAGO ID 끝이 ODsay 지역 ID와 같으면(경기 `GGB` + 지역 ID) 500m까지 받는다.
-   ID가 맞는 쪽 → 정류장 수가 적은 쪽 → 거리 합이 작은 쪽
+   승차·하차 중 ID가 맞은 수가 많은 쌍 → 정류장 수가 가장 적은 쌍과 그 이웃(승차·하차가 각각 한 정류장까지 다른 쌍) →
+   그중 거리 합이 가장 작은 쌍
 4. 고른 노선 **하나만** 노선·경유 정류장을 저장(관리 동기화와 같은 upsert)하고, 그 구간의 노선·승차·하차를 바꾼다.
    플래너 노선·정류장 행은 지우지 않는다(다른 경로가 쓸 수 있다)
 
@@ -139,6 +140,8 @@
   서울, #90), `ROUTE_NOT_FOUND`, `STOPS_NOT_MATCHED`. 못 이은 구간은 그대로 둔다
 - 몇 번을 불러도 결과가 같다(이은 구간은 `ALREADY_LINKED`). 구간마다 따로 저장해서 한 구간이 실패해도 앞 구간은 남는다
 - TAGO·카카오 오류는 `502`(`tagoResultCode`/`kakaoErrorCode`), 키 미설정은 `503`. 남의 경로·없는 경로는 `404`
+- 외부에서 찾는 동안 그 구간의 노선·승차·하차가 바뀌었거나 구간이 지워졌으면 `409` — 그 구간은 건드리지 않고 TAGO 노선도
+  저장하지 않는다. 앞에서 이은 구간은 남아 있으니 경로를 확인하고 다시 부르면 된다
 
 ### 신호 주기 (#78)
 실시간 신호가 없는 교차로(지금은 전부, #30)의 보행 대기는 주기 모델 `E[W] = R²/(2C)`로 계산한다
@@ -247,7 +250,7 @@ trip 응답(`POST`·`PATCH`·`GET /commute-trips`)은 선택 필드 `recommendat
 ```json
 { "id": 31, "routeId": 7, "tripDate": "2026-09-21", "leftHomeAt": "2026-09-20T22:27:10Z", "...": "...",
   "recommendation": { "recommendedLeaveHomeAt": "2026-09-20T22:24:00Z", "targetArrivalAt": "2026-09-21T00:00:00Z",
-                      "catchProbability": 0.91, "bufferSeconds": 660, "modelVersion": "v2",
+                      "catchProbability": 0.91, "bufferSeconds": 660, "modelVersion": "v3",
                       "computedAt": "2026-09-20T21:00:00Z" } }
 ```
 
@@ -398,7 +401,7 @@ Analytics 내부 API(`analytics-service:/internal/recommend`)에 위임하는 �
   "targetArrivalAt": "2026-09-21T00:00:00Z",
   "catchProbability": 0.91,
   "bufferSeconds": 660,
-  "modelVersion": "v2",
+  "modelVersion": "v3",
   "computedAt": "2026-09-20T21:00:00Z",
   "minTransitSampleCount": 7
 }

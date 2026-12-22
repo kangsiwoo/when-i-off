@@ -1,11 +1,20 @@
 package com.kangsiwoo.whenioff.route.domain
 
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
 interface RouteLegRepository : JpaRepository<RouteLeg, Long> {
     fun findByCommuteRouteOrderBySeqOrderAsc(commuteRoute: CommuteRoute): List<RouteLeg>
+
+    /** 잠그고 지금 값을 읽는다. 다른 트랜잭션이 고치는 중이면 끝날 때까지 기다리고, 지워졌으면 null이다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select l from RouteLeg l where l.id = :id")
+    fun findByIdForUpdate(
+        @Param("id") id: Long,
+    ): RouteLeg?
 
     /**
      * 경로 상세용. TRANSIT 구간의 노선·정류장을 함께 읽는다 — 응답에 이름·좌표를 넣으므로(#36) 따로 읽으면

@@ -38,28 +38,29 @@ class TagoArrivalPredictionProvider(
         if (line.mode != TransitMode.BUS || !line.hasRealtimeApi) return emptyList()
         if (cityCode == null || routeId == null || nodeId == null) return emptyList()
 
+        val arrivals = arrivalApi.getSttnAcctoSpcifyRouteBusArvlPrearngeInfoList(cityCode, nodeId, routeId)
+        // arrtime은 TAGO가 응답한 때부터 남은 초다. 호출 전에 시각을 잡으면 타임아웃·재시도에 쓴 시간만큼(최대 40초쯤)
+        // 도착 예정이 이르게 남는다.
         val observedAt = clock.instant()
         val predictions =
-            arrivalApi
-                .getSttnAcctoSpcifyRouteBusArvlPrearngeInfoList(cityCode, nodeId, routeId)
-                .mapNotNull { arrival ->
-                    val seconds = arrival.arrivalInSeconds ?: return@mapNotNull null
-                    // TAGO는 차량 식별자를 주지 않는다(차량유형 vehicletp만) — vehicleNo는 항상 null이다.
-                    val prediction = Prediction(null, observedAt.plusSeconds(seconds), observedAt)
-                    arrivalRepository.save(
-                        TransitArrivalObservation(
-                            transitLine = line,
-                            stop = boardStop,
-                            observedAt = prediction.observedAt,
-                            predictedArrivalAt = prediction.predictedArrivalAt,
-                            source = SOURCE,
-                            vehicleNo = prediction.vehicleNo,
-                            stopsAway = arrival.prevStationCount?.takeIf { it >= 0 },
-                            vehicleType = arrival.vehicleTp.trim().ifEmpty { null },
-                        ),
-                    )
-                    prediction
-                }
+            arrivals.mapNotNull { arrival ->
+                val seconds = arrival.arrivalInSeconds ?: return@mapNotNull null
+                // TAGO는 차량 식별자를 주지 않는다(차량유형 vehicletp만) — vehicleNo는 항상 null이다.
+                val prediction = Prediction(null, observedAt.plusSeconds(seconds), observedAt)
+                arrivalRepository.save(
+                    TransitArrivalObservation(
+                        transitLine = line,
+                        stop = boardStop,
+                        observedAt = prediction.observedAt,
+                        predictedArrivalAt = prediction.predictedArrivalAt,
+                        source = SOURCE,
+                        vehicleNo = prediction.vehicleNo,
+                        stopsAway = arrival.prevStationCount?.takeIf { it >= 0 },
+                        vehicleType = arrival.vehicleTp.trim().ifEmpty { null },
+                    ),
+                )
+                prediction
+            }
         // 차가 0대여도 남긴다 — 차가 목록에서 사라진 것(도착)과 조회 실패를 가르는 근거 (#109).
         // 조회가 예외로 끝나면 여기까지 오지 않으므로 실패한 조회는 남지 않는다.
         pollRepository.save(TransitArrivalPoll(line, boardStop, observedAt, SOURCE, predictions.size))

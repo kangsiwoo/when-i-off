@@ -266,8 +266,12 @@ class RouteCandidateConverter(
         boardAt: LatLng,
         alightAt: LatLng,
     ): RouteLegDraft {
+        // 한쪽만 시드 역에 붙이면 LegDirectionResolver가 하차 순서를 모른 채 코드가 앞선 방향을 골라 반대 방향 시간표를
+        // 줄 수 있다. 그럴 때는 둘 다 ODsay 키로 두어 방향을 모르는 구간으로 남긴다.
+        val seededBoard = gtxStations[PlannerNamespaces.normalizeStationName(boardName)]
+        val seededAlight = gtxStations[PlannerNamespaces.normalizeStationName(alightName)]
         val board =
-            gtxStations[PlannerNamespaces.normalizeStationName(boardName)]
+            seededBoard?.takeIf { seededAlight != null }
                 ?: TransitStopDraft(
                     boardName,
                     boardAt.lat,
@@ -276,7 +280,7 @@ class RouteCandidateConverter(
                     sub.startId ?: first?.stationId ?: throw Unconvertible("$prefix: board station id missing"),
                 )
         val alight =
-            gtxStations[PlannerNamespaces.normalizeStationName(alightName)]
+            seededAlight?.takeIf { seededBoard != null }
                 ?: TransitStopDraft(
                     alightName,
                     alightAt.lat,

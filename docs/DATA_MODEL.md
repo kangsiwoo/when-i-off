@@ -106,7 +106,7 @@ commute_trip (그 경로로 실제 이동한 하루 1건)
   | BUS | 지역 ID가 없을 때 | `ODSAY` | ODsay `busID` / `stationID` |
   | SUBWAY | 노선 / 역 | `ODSAY-SUBWAY` | ODsay `subwayCode` / `stationID` |
   | GTX | GTX-A 노선·역 | `GTX-A` (위 시드 행에 붙는다) | `L09` / `X108`~`X111` |
-  | GTX | 시드에 없는 GTX-A 역 | `ODSAY-SUBWAY` | ODsay `stationID` |
+  | GTX | 승차·하차 중 하나라도 시드에 없는 GTX-A 구간의 두 역 | `ODSAY-SUBWAY` | ODsay `stationID` |
 
   버스는 BIS 제공 지역이 키에 들어가서 같은 물리 정류장이 제공 지역마다(서울 버스·경기 버스) 따로 생길 수 있다 —
   실시간 연결이 제공 지역 단위라 의도한 것이다
@@ -223,6 +223,7 @@ UNIQUE 제약이 없는 것은 의도다. import는 (노선, 정류장, `day_typ
 이 값은 `boarding_attempts.vehicle_actual_departure_at`과 비교해서 "이 노선/시간대는 예측이
 평균 90초 늦다" 같은 보정치를 계산하는 원재료다. 최신값만 덮어쓰지 않고 누적하는 이유가 이것.
 
+`observed_at`은 응답을 받은 시각이다. 조회를 시작한 시각이 아니다 — 재시도가 끼면 둘이 수십 초 벌어진다 (#120).
 한 번의 폴링 조회(노선 × 정류장)가 돌려준 차량들은 같은 `observed_at`으로 들어간다. 그래서
 "관측 묶음" = `(transit_line_id, stop_id, observed_at)`이 같은 행들이다. 탑승 시도의 예측 스냅샷은
 기준 시각 2분 이내의 가장 최근 묶음에서 기준 이후 가장 이른 `predicted_arrival_at`을 고른다 (#54).

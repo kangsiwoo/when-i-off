@@ -129,6 +129,122 @@ class TagoStopMatcherTest {
         assertNull(match)
     }
 
+    /** 합성 노선: 남북으로 곧은 길 위의 위치(m)와 옆으로 비킨 거리(m)로 정류장을 놓는다. */
+    private fun at(
+        alongM: Double,
+        lateralM: Double = 0.0,
+    ) = LatLng(36.0 + alongM / 111_195.0, 128.0 + lateralM / 89_960.0)
+
+    private fun synthetic(
+        ord: Int,
+        alongM: Double,
+        lateralM: Double = 0.0,
+        name: String = "정류장$ord",
+        nodeId: String = "SYN9000000%02d".format(ord),
+    ) = at(alongM, lateralM).let { stop(nodeId, name, ord, it.lat, it.lng) }
+
+    // 승차 정류장(1)과 하차 정류장(10) 바로 옆 100m에 안쪽 이웃(2, 9)이 있다
+    private val closeNeighbours =
+        listOf(synthetic(1, 0.0), synthetic(2, 100.0)) +
+            (3..8).map { synthetic(it, it * 600.0) } +
+            listOf(synthetic(9, 5900.0), synthetic(10, 6000.0))
+
+    @Test
+    fun `exact stops with matching ids beat neighbours that make the ride shorter`() {
+        val match =
+            TagoStopMatcher.match(
+                closeNeighbours,
+                StopProbe("승차", at(0.0), "900000001"),
+                StopProbe("하차", at(6000.0), "900000010"),
+            )
+
+        assertNotNull(match)
+        assertEquals("SYN900000001", match.board.nodeId)
+        assertEquals("SYN900000010", match.alight.nodeId)
+        assertTrue(match.idMatched)
+    }
+
+    @Test
+    fun `an id match on one end beats a closer neighbour`() {
+        // 승차 좌표가 이웃 쪽으로 70m 어긋났다. 하차 쪽은 지역 ID가 없다
+        val match =
+            TagoStopMatcher.match(
+                closeNeighbours,
+                StopProbe("승차", at(70.0), "900000001"),
+                StopProbe("하차", at(6000.0), null),
+            )
+
+        assertNotNull(match)
+        assertEquals("SYN900000001", match.board.nodeId)
+        assertEquals("SYN900000010", match.alight.nodeId)
+    }
+
+    @Test
+    fun `without ids the closer stops beat neighbours that make the ride shorter`() {
+        val match =
+            TagoStopMatcher.match(
+                closeNeighbours,
+                StopProbe("승차", at(20.0), null),
+                StopProbe("하차", at(5980.0), null),
+            )
+
+        assertNotNull(match)
+        assertEquals("SYN900000001", match.board.nodeId)
+        assertEquals("SYN900000010", match.alight.nodeId)
+        assertEquals(9, match.hops)
+    }
+
+    @Test
+    fun `on an out-and-back route a slightly closer stop across the road does not win`() {
+        // 왕복이 한 방향으로 이어지는 노선. 회차(4) 바로 앞이라 길 건너 정류장(3)에서 타도 정류장 수 차이는 2뿐이다
+        val outAndBack =
+            listOf(
+                synthetic(1, 0.0),
+                synthetic(2, 1000.0),
+                synthetic(3, 2000.0),
+                synthetic(4, 3000.0),
+                synthetic(5, 2000.0, lateralM = 30.0),
+                synthetic(6, 1000.0, lateralM = 30.0),
+                synthetic(7, 0.0, lateralM = 30.0),
+            )
+
+        // 돌아오는 길(5 → 7)인데 승차 좌표는 가는 쪽(3)에 더 가깝게 찍혔다
+        val match =
+            TagoStopMatcher.match(
+                outAndBack,
+                StopProbe("승차", at(2000.0, lateralM = 10.0), null),
+                StopProbe("하차", at(0.0, lateralM = 30.0), null),
+            )
+
+        assertNotNull(match)
+        assertEquals(5, match.board.seqNo)
+        assertEquals(7, match.alight.seqNo)
+    }
+
+    @Test
+    fun `when a route visits the same stop twice the visit closer to the alight stop is chosen`() {
+        // 2번에서 가지(3)로 들어갔다가 같은 정류장(4)으로 돌아 나온다 — 거리도 ID도 같다
+        val spur =
+            listOf(
+                synthetic(1, 0.0),
+                synthetic(2, 1000.0, nodeId = "SYN900000050"),
+                synthetic(3, 1000.0, lateralM = 800.0),
+                synthetic(4, 1000.0, nodeId = "SYN900000050"),
+                synthetic(5, 2000.0),
+            )
+
+        val match =
+            TagoStopMatcher.match(
+                spur,
+                StopProbe("승차", at(1000.0), "900000050"),
+                StopProbe("하차", at(2000.0), "900000005"),
+            )
+
+        assertNotNull(match)
+        assertEquals(4, match.board.seqNo)
+        assertEquals(1, match.hops)
+    }
+
     @Test
     fun `short ids are not trusted for suffix matching`() {
         assertEquals(false, TagoStopMatcher.idMatches("GGB233001448", "1448"))
