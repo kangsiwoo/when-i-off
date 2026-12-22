@@ -449,6 +449,72 @@ struct RecorderTests {
         #expect(recorder.state.trip?.route.id == 1)
     }
 
+    /// 탔음을 누르지 않은 채 탄 차가 다른 경로의 첫 정류장 앞을 지난다. 그때 바꾸면 진짜 기록이 서버에서 지워진다.
+    @Test func ridingPastTheOtherRoutesFirstStopKeepsTheTrip() {
+        let routes = Sample.routes + [Sample.toWorkByBus]
+        let plan = GeofencePlanner().plan(routes: routes, now: kst(7, 0))
+        var recorder = Recorder(routes: routes, plan: plan)
+        _ = recorder.run([
+            .regionExited(Sample.region(.origin(routeId: 1), in: plan), at: kst(7, 31)),
+            .regionEntered(Sample.region(.boardStop(routeId: 1, legId: gtx), in: plan), at: kst(7, 38)),
+            .location(
+                LocationSample(recordedAt: kst(7, 50), coordinate: Sample.home, accuracyM: 10, speedMps: 12)),
+        ])
+        let busStop = Sample.region(.boardStop(routeId: 3, legId: Sample.directBusLegId), in: plan)
+        #expect(recorder.handle(.regionEntered(busStop, at: kst(7, 51))).isEmpty)
+        #expect(recorder.state.trip?.key == tripKey)
+
+        let alight = recorder.handle(
+            .regionEntered(Sample.region(.alightStop(routeId: 1, legId: gtx), in: plan), at: kst(8, 5)))
+        #expect(alight.reviews == [.caughtInferred])
+        #expect(alight.upserts.first?.alightedAt == kst(8, 5))
+    }
+
+    /// 앞 trip을 지우면 거기 올린 GPS도 서버에서 지워진다. 경로가 정해질 때까지 들고 있어야 집에서 정류장까지의 도보가
+    /// 통째로 남는다 — 끝자락만 남으면 analytics가 짧은 거리를 전체 시간으로 나눠 걷는 속도를 틀리게 잰다.
+    @Test func walkingGpsFollowsTheTripToTheOtherRoute() throws {
+        let routes = Sample.routes + [Sample.toWorkByBus]
+        let plan = GeofencePlanner().plan(routes: routes, now: kst(7, 0))
+        var recorder = Recorder(routes: routes, plan: plan)
+        _ = recorder.handle(.regionExited(Sample.region(.origin(routeId: 1), in: plan), at: kst(7, 31)))
+        let walk = (0..<10).map { kst(7, 31, 20 + $0 * 25) }
+        let walking = recorder.run(
+            walk.flatMap { at in
+                [
+                    .location(LocationSample(recordedAt: at, coordinate: Sample.home, accuracyM: 5, speedMps: 1.3)),
+                    .tick(at.addingTimeInterval(1)),
+                ]
+            })
+        #expect(walking.commands.isEmpty)
+
+        let busStop = Sample.region(.boardStop(routeId: 3, legId: Sample.directBusLegId), in: plan)
+        _ = recorder.handle(.regionEntered(busStop, at: kst(7, 36)))
+        let key = try #require(recorder.state.trip?.key)
+        let answered = recorder.run([
+            .userCaught(legId: nil, attemptSeq: nil, at: kst(7, 40), departedAt: nil), .tick(kst(7, 40, 30)),
+        ])
+        let uploaded = answered.commands.compactMap { command -> [Date]? in
+            guard case .uploadGps(key, let points) = command else { return nil }
+            return points.map(\.recordedAt)
+        }
+        #expect(uploaded == [walk])
+    }
+
+    /// 집 이탈을 놓쳐 첫 정류장에서 시작한 기록. 같은 순간에 온 옆 정류장 사건으로 바꾸면 새 `leftHomeAt`이 도착보다 늦어져
+    /// 도착이 버려진다.
+    @Test func simultaneousStopsDoNotSwitchTheTrip() {
+        let routes = Sample.routes + [Sample.toWorkByBus]
+        let plan = GeofencePlanner().plan(routes: routes, now: kst(7, 0))
+        var recorder = Recorder(routes: routes, plan: plan)
+        let effects = recorder.run([
+            .regionEntered(Sample.region(.boardStop(routeId: 1, legId: gtx), in: plan), at: kst(7, 38)),
+            .regionEntered(
+                Sample.region(.boardStop(routeId: 3, legId: Sample.directBusLegId), in: plan), at: kst(7, 38)),
+        ])
+        #expect(effects.reviews == [.leftHomeApproximated])
+        #expect(recorder.state.trip?.route.id == 1)
+    }
+
     // MARK: 재시작
 
     /// 앱이 기록 도중 종료돼도 상태를 저장했다가 이어서 기록한다.

@@ -68,6 +68,8 @@ final class AppModel: ObservableObject {
         }
         network.onRestored = { [weak self] in self?.session?.outbox.expedite() }
         network.start()
+        location.onEvents = { [weak self] events in self?.deliver(events) }
+        notifications.onEvents = { [weak self] events in self?.deliver(events) }
         openSession()
         // 앱을 화면에서 내려도 멈추지 않는다: 기록 중에는 위치 갱신 덕분에 백그라운드에서도 계속 돌아, 집으로 돌아왔거나
         // 도착을 놓친 기록을 접고 GPS를 끈다. 기록 중이 아니면 앱과 함께 멈춘다.
@@ -79,7 +81,15 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 저장된 기록을 연다. 재부팅 뒤 첫 잠금 해제 전에 깨어났으면 실패하고, 앱을 열 때 다시 시도한다.
+    /// 기록을 열지 못한 채(첫 잠금 해제 전에 깨어났다) 살아남은 프로세스에도 사건은 온다. 그때 다시 열어 본다 — 앱을 열
+    /// 때까지 미루면 그날 집을 나선 것이 통째로 빠진다.
+    private func deliver(_ events: [RecorderEvent]) {
+        openSession()
+        session?.handle(events)
+    }
+
+    /// 저장된 기록을 연다. 재부팅 뒤 첫 잠금 해제 전에 깨어났으면 실패하고, 다음 사건·백그라운드 조회·앱을 열 때 다시
+    /// 시도한다.
     private func openSession() {
         guard session == nil else { return }
         #if DEBUG
@@ -102,8 +112,6 @@ final class AppModel: ObservableObject {
             startupError = "기록 파일을 열지 못했어요. 기기 잠금을 해제한 뒤 앱을 다시 열어 주세요.\n\(error)"
             return
         }
-        location.onEvents = { [weak self] events in self?.session?.handle(events) }
-        notifications.onEvents = { [weak self] events in self?.session?.handle(events) }
         // 깨어날 때마다: 시간 초과·GPS 묶음 정리, 밀린 전송, 기록 중이었으면 GPS 다시 켜기.
         session?.handle(.tick(Date()))
         session?.resume()
@@ -119,6 +127,7 @@ final class AppModel: ObservableObject {
     }
 
     private func backgroundRefresh() async {
+        openSession()
         session?.handle(.tick(Date()))
         await refresh()
         await session?.outbox.flush()
@@ -148,8 +157,10 @@ final class AppModel: ObservableObject {
         scheduleRefresh()
     }
 
+    /// 기록을 아직 못 열었으면 다음 시각을 모른다. 걸어 둔 조회를 지우지 않는다.
     private func scheduleRefresh() {
-        BackgroundRefresh.schedule(at: [nextAlertRefresh, session?.outbox.nextWakeAt].compactMap { $0 }.min())
+        guard let session else { return }
+        BackgroundRefresh.schedule(at: [nextAlertRefresh, session.outbox.nextWakeAt].compactMap { $0 }.min())
     }
 
     // MARK: 권한

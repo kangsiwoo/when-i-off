@@ -29,7 +29,9 @@ public enum APIError: Error, Sendable, Equatable {
     public var message: String {
         switch self {
         case .http(let status, let problem, let body):
-            return problem?.detail ?? problem?.title ?? body ?? "HTTP \(status)"
+            // 리다이렉트처럼 본문이 빈 응답이면 빈 줄 대신 상태 코드를 보인다.
+            let text = body.flatMap { $0.isEmpty ? nil : $0 }
+            return problem?.detail ?? problem?.title ?? text ?? "HTTP \(status)"
         case .transport(let reason): return reason
         case .decoding(let reason): return reason
         case .invalidRequest(let reason): return reason

@@ -113,6 +113,8 @@ public struct RecorderPolicy: Codable, Sendable, Equatable {
     public var quietAfterTripEnd: TimeInterval = 60 * 60
     /// 서버 상한 (`attemptSeq` 1~20).
     public var maxAttemptSeq: Int = 20
+    /// 이보다 빠르면 차를 탄 것이다. 뛰는 속도보다 빠르고 시내버스가 달리는 속도보다 느리다.
+    public var vehicleSpeedMps: Double = 6
 
     public init() {}
 }
@@ -148,12 +150,16 @@ public struct ActiveTrip: Codable, Sendable, Equatable {
     /// 보낸 기록 시각 중 가장 늦은 것. 도착 시각은 이보다 이를 수 없다 (#37).
     public var latestRecordedAt: Date
     public var gpsBuffer: [GpsPoint] = []
+    /// 첫 승차 정류장에 온 뒤 차를 탄 속도가 잡혔다. 탔음을 누르지 않았어도 이 경로로 가는 중이다.
+    /// 이 필드가 없던 저장 파일도 읽도록 옵셔널이다.
+    var seenRiding: Bool?
 
     var anyLegStarted: Bool { legs.contains { $0.phase != .notStarted } }
 
-    /// 아직 아무 차도 타거나 놓치지 않았다 (첫 구간을 기다리는 중까지).
-    var beforeFirstAnswer: Bool {
-        legs.allSatisfy { ($0.phase == .notStarted || $0.phase == .waiting) && $0.attemptSeq == 1 }
+    /// 아직 다른 경로로 바꿀 수 있다: 타거나 놓친 차가 없고(첫 구간을 기다리는 중까지), 차를 탄 것으로 보이지도 않는다.
+    var routeUndecided: Bool {
+        seenRiding != true
+            && legs.allSatisfy { ($0.phase == .notStarted || $0.phase == .waiting) && $0.attemptSeq == 1 }
     }
 
     /// 탔음/놓쳤음이 적용될 구간. 기다리는 구간이 먼저고, 없으면(승차 정류장 진입이 안 잡혔다) 아직 시작하지 않은 첫
@@ -320,15 +326,18 @@ public struct Recorder: Sendable {
     }
 
     /// 같은 곳에서 같은 방향으로 가는 활성 경로가 둘 이상이면 집을 나선 것만으로는 어느 경로인지 모른다. 우선순위가 높은
-    /// 경로로 시작해 두고, 다른 경로의 첫 승차 정류장에 들어오면 그 경로의 trip으로 바꾼다. 아직 탔음/놓쳤음이 없을
-    /// 때만 — 지나가는 길에 있는 정류장이면 다음에 들어온 정류장이 다시 고친다.
+    /// 경로로 시작해 두고, 다른 경로의 첫 승차 정류장에 들어오면 그 경로의 trip으로 바꾼다. 지나가는 길에 있는
+    /// 정류장이면 다음에 들어온 정류장이 다시 고친다. 탔음/놓쳤음을 눌렀거나 차를 탄 속도가 잡혔으면 바꾸지 않는다 —
+    /// 탄 차가 다른 경로의 정류장 앞을 지나는 것이라, 바꾸면 진짜 기록이 지워진다.
     ///
     /// 서버의 trip은 경로를 바꿀 수 없어 앞의 것을 지우고 새로 만든다. 새 키를 1ms 뒤로 두는 것은 되돌아온 경로가 방금
     /// 지운 trip과 같은 키를 갖지 않게 하기 위해서다 (같으면 outbox에서 삭제와 생성이 섞인다).
     private mutating func switchToAlternative(
         boardingAt roles: [RegionRole], at: Date, _ effects: inout [RecorderEffect]
     ) {
-        guard let trip = state.trip, trip.beforeFirstAnswer else { return }
+        // 집 이탈을 놓쳐 첫 정류장에서 시작한 trip은 `leftHomeAt`이 곧 도착 시각이다. 같은 순간의 사건으로 바꾸면 1ms 뒤로
+        // 둔 새 `leftHomeAt`보다 도착이 일러 버려진다.
+        guard let trip = state.trip, trip.routeUndecided, at > trip.leftHomeAt else { return }
         func boardsFirstLeg(_ route: RecorderRoute) -> Bool {
             route.transitLegs.first.map { roles.contains(.boardStop(routeId: route.id, legId: $0.legId)) } ?? false
         }
@@ -548,7 +557,9 @@ public struct Recorder: Sendable {
             review(.tripTimedOut, legId: nil, at: now, &effects)
             return endTrip(at: now, &effects)
         }
-        if let first = trip.gpsBuffer.first, now.timeIntervalSince(first.recordedAt) >= policy.gpsBatchInterval {
+        if let first = trip.gpsBuffer.first, now.timeIntervalSince(first.recordedAt) >= policy.gpsBatchInterval,
+            !holdsGps(trip)
+        {
             flushGps(&effects)
         }
     }
@@ -566,13 +577,23 @@ public struct Recorder: Sendable {
                 speedMps: sample.speedMps.flatMap { $0 >= 0 ? $0 : nil },
                 accuracyM: accuracy
             ))
+        if trip.legs.first?.phase == .waiting, let speed = sample.speedMps, speed >= policy.vehicleSpeedMps {
+            trip.seenRiding = true
+        }
         state.trip = trip
         let first = trip.gpsBuffer[0].recordedAt
-        if trip.gpsBuffer.count >= policy.gpsBatchSize
+        let due =
+            trip.gpsBuffer.count >= policy.gpsBatchSize
             || sample.recordedAt.timeIntervalSince(first) >= policy.gpsBatchInterval
-        {
-            flushGps(&effects)
-        }
+        if due, !holdsGps(trip) { flushGps(&effects) }
+    }
+
+    /// 경로가 바뀔 수 있는 동안은 GPS를 올리지 않고 들고 있는다. 바꾸면 앞 trip에 올린 것은 서버에서 함께 지워진다 — 새
+    /// trip에 끝자락만 남으면 analytics가 그 짧은 거리를 도보 전체 시간으로 나눠 걷는 속도를 틀리게 잰다.
+    /// 한 요청에 담을 만큼(걸어서 약 5km) 쌓이면 더 기다리지 않는다.
+    private func holdsGps(_ trip: ActiveTrip) -> Bool {
+        trip.routeUndecided && trip.gpsBuffer.count < GpsTraceBatchRequest.maxPoints
+            && routes.contains { $0.id != trip.route.id && $0.isAlternative(to: trip.route) }
     }
 
     private mutating func flushGps(_ effects: inout [RecorderEffect]) {

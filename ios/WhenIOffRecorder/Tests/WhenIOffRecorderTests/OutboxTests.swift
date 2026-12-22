@@ -290,7 +290,6 @@ struct OutboxTests {
         #expect(outbox.pending.isEmpty)
     }
 
-    /// 삭제가 응답만 잃었으면 다시 보낸다. 서버는 이미 지워 404를 주고, 그것을 성공으로 본다 (DeadLetter 없음).
     /// 같은 방향의 다른 경로로 바뀌고 되돌아와도(첫 정류장 둘을 지났다) 서버에는 마지막 경로의 trip 하나만 남는다.
     @Test func switchingRoutesLeavesOneTripOnTheServer() async throws {
         let backend = FakeBackend()
@@ -325,6 +324,7 @@ struct OutboxTests {
         #expect(outbox.deadLetters.isEmpty)
     }
 
+    /// 삭제가 응답만 잃었으면 다시 보낸다. 서버는 이미 지워 404를 주고, 그것을 성공으로 본다 (DeadLetter 없음).
     @Test func deleteThatLostItsResponseTreats404AsDone() async throws {
         let backend = FakeBackend()
         let client = api(backend)
