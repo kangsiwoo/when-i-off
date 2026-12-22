@@ -44,7 +44,11 @@ erDiagram
     users ||--o{ user_walking_profile : "도보 속도 프로필"
     route_legs ||--o{ user_walking_profile : "구간별 (NULL=전역)"
 
+    transit_lines ||--o{ transit_inferred_arrivals : "폴링에서 추정한 도착, 차 한 대당 1건 (파생, #117)"
+    transit_stops ||--o{ transit_inferred_arrivals : ""
     transit_lines ||--o{ transit_prediction_calibration : "도착 예측 오차"
+    transit_lines ||--o{ transit_lead_time_calibration : "도착까지 남은 시간별 예측 오차 (#117)"
+    transit_stops ||--o{ transit_lead_time_calibration : ""
     transit_lines ||--o{ transit_travel_time_calibration : "차내 이동시간"
 
     users ||--o{ departure_recommendations : "추천 결과"
@@ -226,8 +230,8 @@ UNIQUE 제약이 없는 것은 의도다. import는 (노선, 정류장, `day_typ
 
 `stops_away`(TAGO `arrprevstationcnt`, 몇 정류장 전)와 `vehicle_type`(`vehicletp`, "저상버스" 등)도 남긴다
 (#109, V9). 직접 탄 기록만으로는 예측 오차 표본이 하루 1~2건이라, 폴링한 예측에서 "그 차가 실제로 정류장에
-온 시각"을 만들려는 원재료다 — 차량 번호가 없으니 폴링 사이에 같은 차를 이어 붙이는 단서가 이 둘뿐이다.
-V9 전에 쌓인 행은 NULL이다.
+온 시각"(`transit_inferred_arrivals`)을 만드는 원재료다 — 차량 번호가 없으니 폴링 사이에 같은 차를 이어 붙이는
+단서가 도착 예정 시각과 `stops_away`뿐이다. V9 전에 쌓인 행은 NULL이다.
 
 ### `transit_arrival_polls`
 성공한 도착예측 조회 한 번이 한 행이다(#109). 받은 차가 0대여도 남긴다(`vehicle_count = 0`). 관측 행만으로는
@@ -372,7 +376,29 @@ trip마다 WALK 구간별로 "실제 몇 초/몇 미터 걸렸는지"를 분석 
 `route_legs.planned_travel_sec`을 평균으로, 넉넉한 기본 표준편차로 시작한다.
 요일유형·시간대는 **실제 출발 시각**(`vehicle_actual_departure_at`)의 KST 기준이다.
 
-세 보정 테이블은 `wio-analytics calibrate`가 매번 전체 실측으로 다시 계산한다. 샘플이 1개인 그룹도
+### `transit_inferred_arrivals`
+폴링 기록에서 추정한 "그 차가 정류장에 온 시각" (V10, #117). 직접 탄 기록이 없어도 지나간 차 전부가 예측 오차의
+정답이 된다. analytics `derive-arrivals`가 쓰고 backend는 읽기만 한다. 규칙은 ALGORITHM.md 5.1절.
+- 차 한 대가 한 행이다. `last_seen_at`(마지막으로 보인 조회)과 `gone_at`(처음으로 안 보인 조회) 사이에 도착했고
+  `arrived_at`은 그 가운데 값이다. 그래서 `(gone_at − last_seen_at) / 2`가 추정의 오차 한계다(최대 75초)
+- `first_seen_at`·`observation_count`는 같은 차로 이은 관측의 시작과 개수다. 조회가 5분 넘게 끊겼으면 끊긴 뒤부터다
+- `seq`: 같은 조회를 끝으로 함께 사라진 차의 순번 (도착 예정 시각 순). `(transit_line_id, stop_id, last_seen_at, seq)` UNIQUE
+- 조회가 끊긴 사이에 온 차, 폴링 창이 끝날 때 보이던 차, 멀리서 사라진 차는 행이 없다. 그래서 행이 없다는 것이
+  "차가 안 왔다"는 뜻은 아니다
+- 어느 관측이 그 차의 것인지는 저장하지 않는다. `calibrate`는 원본을 다시 이어 관측마다의 오차를 구한다
+- 다시 돌리면 더는 나오지 않는 행은 지운다. 원본(관측·조회)이 보관 기간을 넘겨 지워지면 전체 재계산에서 그 도착도
+  지워진다 — 정기 실행은 `--from`으로 최근만 돌아 옛 행을 남긴다
+
+### `transit_lead_time_calibration`
+예측 시점에서 도착까지 남은 시간 구간 `[lead_start_sec, lead_end_sec)`별 "실제 − 예측"의 평균(`bias_sec`)과
+표준편차(`stddev_sec`) (V10, #117). 30분 전 예측과 2분 전 예측은 오차의 크기가 다르다. recommend가 실시간 후보의
+예측 오차로 `transit_prediction_calibration`보다 먼저 본다(ALGORITHM.md 5.2절).
+- "실제"는 추정 도착(`transit_inferred_arrivals`와 같은 계산)이다
+- `sample_count`는 관측 수가 아니라 **차 대수**다. 차 한 대는 한 구간에 표본 하나만 낸다
+- 구간 경계는 analytics(`model/lead_time.py`)가 정하고 행에 그대로 적는다. 읽는 쪽은 경계를 가정하지 말고 행의
+  시작·끝으로 고른다. `sample_count`가 5 미만인 행도 저장하며 recommend는 쓰지 않는다
+
+네 보정 테이블은 `wio-analytics calibrate`가 매번 전체 실측으로 다시 계산한다. 샘플이 1개인 그룹도
 저장하고(σ는 콜드스타트 값), 입력이 사라진 그룹의 행은 지운다. 표준편차 규칙은 ALGORITHM.md 5절.
 
 ### `departure_recommendations`
@@ -431,8 +457,9 @@ Analytics가 계산한 최종 산출물. "이 경로로, 이 목표 도착 시�
   둔다. 1년이면 사건을 고칠 시간으로 충분하고 관측 보관 기간과 같아, 그보다 오래된 trip은 보정 입력으로도
   더는 의미가 적다. 파생은 구간 하나라도 나오면 "됐다"로 본다 — 일부 WALK만 파생된 trip도 90일 규칙이다
 - `transit_arrival_observations`는 1년. 보정(`transit_prediction_calibration`)과 탑승 시도의 예측 스냅샷
-  (`vehicle_scheduled_or_predicted_at`, 값을 복사해 둔다)에 이미 반영되어, 지워도 학습 결과가 바뀌지 않는다.
-  1년이면 계절·학기 패턴을 한 바퀴 담는다
+  (`vehicle_scheduled_or_predicted_at`, 값을 복사해 둔다)에 이미 반영되어, 지워도 그 결과는 바뀌지 않는다.
+  남은 시간별 보정(`transit_lead_time_calibration`)만은 `transit_arrival_polls`와 함께 원본을 다시 이어 계산하므로
+  최근 1년의 차로 배운다. 1년이면 계절·학기 패턴을 한 바퀴 담는다
 - `traffic_signal_states`는 30일. 실시간 신호 원본은 교차로 × 방향 × 종류 × 수집시각마다 한 행이라 폴링 한
   번에 교차로당 수십 행이 생겨 가장 빨리 커지고, 소비자(ALGORITHM 2.1)는 **최신 상태**만 읽는다. 원본으로
   주기를 다시 추정하려 해도 4주면 요일유형별 패턴을 여러 번 담는다. (지금은 비어 있다 — 위 커버리지 참고)
