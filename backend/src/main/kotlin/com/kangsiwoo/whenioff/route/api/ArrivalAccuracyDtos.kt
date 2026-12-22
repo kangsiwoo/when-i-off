@@ -6,7 +6,7 @@ import java.time.Instant
 
 /**
  * TRANSIT 구간 하나의 도착 수집 상태와 예측 정확도 (#118, API.md "도착 수집과 예측 정확도"). 키는 (노선, 승차 정류장)이다.
- * 수집이 살아 있는지는 화면이 [generatedAt]과 [lastPolledAt]의 차이로 판단한다.
+ * 수집이 살아 있는지는 화면이 [generatedAt]과 [lastPolledAt]의 차이, [pollingIdle]로 판단한다.
  */
 data class LegArrivalAccuracyResponse(
     val routeLegId: Long,
@@ -14,6 +14,8 @@ data class LegArrivalAccuracyResponse(
     val generatedAt: Instant,
     /** 폴러가 도착예측을 조회할 수 있는 구간인가 (실시간 API에 이어진 버스). false면 새로 쌓이는 기록이 없다. */
     val realtime: Boolean,
+    /** 폴링이 켜져 있고 지금은 조회 시간대 밖이라 조회가 없는 것이 정상인가. false인데 조회가 끊겼으면 멈춘 것이다. */
+    val pollingIdle: Boolean,
     /** 마지막으로 **성공한** 조회 시각. 한 번도 없으면 생략. */
     val lastPolledAt: Instant?,
     /** 그 조회에서 받은 차 대수(0일 수 있다). 조회가 한 번도 없으면 생략. */

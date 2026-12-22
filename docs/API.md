@@ -735,6 +735,7 @@ transit_line_id,transit_stop_id,day_type,direction_code,scheduled_time
   "routeLegId": 2,
   "generatedAt": "2026-10-01T00:00:00Z",
   "realtime": true,
+  "pollingIdle": false,
   "lastPolledAt": "2026-09-30T23:57:00Z",
   "lastPollVehicleCount": 2,
   "pollsLast24h": 180,
@@ -750,12 +751,15 @@ transit_line_id,transit_stop_id,day_type,direction_code,scheduled_time
 
 - 구간이 없거나 내 경로의 구간이 아니면 `404`(둘을 구분하지 않는다), WALK 구간이면 `400`. 기록이 없는 것은 오류가
   아니다 — 빈 배열과 `pollsLast24h: 0`으로 온다
-- `realtime`은 폴러가 조회할 수 있는 구간인가다: 버스이고 노선에 실시간 API가 있으며 노선·승차 정류장의 외부 ID가 있다.
+- `realtime`은 폴러가 조회할 수 있는 구간인가다: 버스이고 노선에 실시간 API가 있으며 노선·승차 정류장의 외부 ID가 있고
+  그 노선이 승차 정류장에 선다(`transit_line_stops`).
   `true`여도 폴링이 꺼져 있거나 경로가 비활성이면 쌓이지 않는다
 - `lastPolledAt`·`lastPollVehicleCount`는 마지막으로 **성공한** 조회다. 실패한 조회는 기록이 없다. 한 번도 없으면 두
   키가 빠진다. `0`대는 "조회는 됐는데 오는 차가 없었다"는 뜻이다
-- 폴링은 정해진 시간대에만 돌아서 `lastPolledAt`이 몇 시간 전인 것은 정상일 수 있다. 살아 있는지는 화면이
-  `generatedAt`과의 차이와 `pollsLast24h`로 판단한다(desktop `src/calibration/accuracy.ts`)
+- 폴링은 정해진 시간대에만 돌아서 `lastPolledAt`이 몇 시간 전인 것은 정상일 수 있다. `pollingIdle`은 폴링이 켜져 있고
+  지금이 시간대 밖(시간대가 열린 뒤 조회 간격 두 번까지 포함)이면 `true`다. `false`인데 조회가 끊겼으면 멈춘 것이다 —
+  꺼진 폴링도 `false`다. 화면은 이것과 `generatedAt`과의 차이, `pollsLast24h`로 상태를 고른다
+  (desktop `src/calibration/accuracy.ts`)
 - `recentArrivals`는 새것부터 최대 20대다. TAGO가 차량 번호를 주지 않아, 차가 조회 목록에서 사라진 때로 추정한다 —
   실제 도착은 `lastSeenAt`과 `goneAt` 사이이고 `arrivedAt`은 그 가운데 값이다
 - `leadTimeRows`는 예측을 본 때부터 도착까지 남은 시간 `[leadStartSec, leadEndSec)`별 오차이고 도착에 가까운 구간부터다.

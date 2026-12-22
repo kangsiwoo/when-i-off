@@ -1,5 +1,6 @@
 package com.kangsiwoo.whenioff.polling
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -35,6 +36,12 @@ class WindowChecker(
         val minute = instant.atZone(zone).toLocalTime().truncatedTo(ChronoUnit.MINUTES)
         return windows.any { it.contains(minute) }
     }
+
+    /** 지금 조회가 없는 것이 정상인가 (#118). 창이 열린 지 [grace]가 안 됐으면 첫 조회가 아직일 수 있어 쉬는 것으로 본다. */
+    fun isIdle(
+        instant: Instant,
+        grace: Duration,
+    ): Boolean = !isWithin(instant) || !isWithin(instant.minus(grace))
 
     private fun parse(spec: String): Window {
         val parts = spec.split('-')

@@ -5,6 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.kangsiwoo.whenioff.common.auth.ApiTokenFilter
 import com.kangsiwoo.whenioff.common.auth.DefaultUser
 import com.kangsiwoo.whenioff.common.config.WioProperties
+import com.kangsiwoo.whenioff.route.application.LegArrivalAccuracyService
+import com.kangsiwoo.whenioff.route.domain.RouteLegRepository
+import com.kangsiwoo.whenioff.transit.application.LegDirectionResolver
+import com.kangsiwoo.whenioff.transit.domain.TransitArrivalPollRepository
+import com.kangsiwoo.whenioff.transit.domain.TransitInferredArrivalRepository
+import com.kangsiwoo.whenioff.transit.domain.TransitLeadTimeCalibrationRepository
 import jakarta.persistence.EntityManagerFactory
 import org.hibernate.SessionFactory
 import org.junit.jupiter.api.BeforeEach
@@ -18,6 +24,7 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -43,6 +50,16 @@ class ArrivalAccuracyApiIT {
     @Autowired lateinit var properties: WioProperties
 
     @Autowired lateinit var entityManagerFactory: EntityManagerFactory
+
+    @Autowired lateinit var routeLegRepository: RouteLegRepository
+
+    @Autowired lateinit var pollRepository: TransitArrivalPollRepository
+
+    @Autowired lateinit var inferredArrivalRepository: TransitInferredArrivalRepository
+
+    @Autowired lateinit var leadTimeRepository: TransitLeadTimeCalibrationRepository
+
+    @Autowired lateinit var directionResolver: LegDirectionResolver
 
     /** DB가 마이크로초까지만 담으므로 초로 자른 시각을 기준으로 넣고 비교한다. */
     private val now: Instant = Instant.now().truncatedTo(ChronoUnit.SECONDS)
@@ -116,7 +133,11 @@ class ArrivalAccuracyApiIT {
 
         val body = getAccuracy(f.transitLegId).andExpect { status { isOk() } }.json()
 
-        assertEquals(5, statistics.prepareStatementCount, "leg, last poll, poll count, arrivals, lead time rows")
+        assertEquals(
+            6,
+            statistics.prepareStatementCount,
+            "leg, last poll, poll count, line stops, arrivals, lead time rows",
+        )
         val arrivals = body["recentArrivals"].map { Instant.parse(it["arrivedAt"].asText()) }
         assertEquals(20, arrivals.size)
         assertEquals(arrivals.sortedDescending(), arrivals)
@@ -148,11 +169,42 @@ class ArrivalAccuracyApiIT {
         val noApi = seedRoute(hasRealtimeApi = false)
         val noExternalId = seedRoute(lineName = "가상 300", lineExternalId = null)
         val gtx = seedRoute(lineName = "가상 급행", mode = "GTX")
+        // 길 건너편처럼 그 노선이 서지 않는 정류장. 폴러가 방향을 못 찾아 조회하지 않는다.
+        val offLine = seedRoute(lineName = "가상 400", boardOnLine = false)
 
-        for (legId in listOf(noApi.transitLegId, noExternalId.transitLegId, gtx.transitLegId)) {
+        for (legId in listOf(noApi, noExternalId, gtx, offLine).map { it.transitLegId }) {
             val body = getAccuracy(legId).andExpect { status { isOk() } }.json()
             assertFalse(body["realtime"].asBoolean())
         }
+    }
+
+    @Test
+    fun `polling is idle only when it is on and outside its windows`() {
+        val f = seedRoute()
+        // test 프로필은 폴링이 꺼져 있다. 꺼진 폴링은 쉬는 것이 아니다.
+        assertFalse(getAccuracy(f.transitLegId).json()["pollingIdle"].asBoolean())
+
+        // 폴링을 켜고 앱을 띄우면 스케줄러가 돌아 버리므로 서비스만 따로 만든다.
+        fun idleAt(
+            kst: String,
+            enabled: Boolean = true,
+        ): Boolean {
+            val polling = WioProperties.Polling(enabled = enabled, windows = listOf("06:30-09:30"))
+            return LegArrivalAccuracyService(
+                routeLegRepository,
+                pollRepository,
+                inferredArrivalRepository,
+                leadTimeRepository,
+                directionResolver,
+                properties.copy(polling = polling),
+                Clock.fixed(Instant.parse("2026-09-21T$kst+09:00"), ZoneOffset.UTC),
+            ).accuracy(f.transitLegId).pollingIdle
+        }
+
+        assertTrue(idleAt("12:00:00"))
+        assertFalse(idleAt("08:00:00"))
+        assertTrue(idleAt("06:31:00")) // 첫 조회가 아직일 수 있다
+        assertFalse(idleAt("12:00:00", enabled = false))
     }
 
     @Test
@@ -205,6 +257,7 @@ class ArrivalAccuracyApiIT {
         hasRealtimeApi: Boolean = true,
         lineExternalId: String? = "TEST-$lineName",
         userId: Long = DefaultUser.ID,
+        boardOnLine: Boolean = true,
     ): Seeded {
         val lineId =
             insert(
@@ -220,6 +273,8 @@ class ArrivalAccuracyApiIT {
             )
         val boardId = insertStop(mode, boardName)
         val alightId = insertStop(mode, alightName)
+        if (boardOnLine) insertLineStop(lineId, boardId, 1)
+        insertLineStop(lineId, alightId, 2)
         val routeId =
             insert(
                 """
@@ -277,6 +332,19 @@ class ArrivalAccuracyApiIT {
             name,
             "TEST-STOP-${sequence++}",
         )
+
+    private fun insertLineStop(
+        lineId: Long,
+        stopId: Long,
+        seqNo: Int,
+    ) {
+        jdbcTemplate.update(
+            "INSERT INTO transit_line_stops (transit_line_id, stop_id, direction_code, seq_no) VALUES (?, ?, '0', ?)",
+            lineId,
+            stopId,
+            seqNo,
+        )
+    }
 
     private fun insertPoll(
         lineId: Long,
