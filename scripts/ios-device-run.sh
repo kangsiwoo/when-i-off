@@ -32,6 +32,13 @@ fi
 TEAM="$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*\([A-Z0-9]*\).*/\1/p' "$SECRETS" | tail -1)"
 [[ -n "$TEAM" ]] || fail "Secrets.xcconfig의 DEVELOPMENT_TEAM이 비어 있어요. Xcode → Settings → Accounts의 팀 ID(10자리)를 넣어 주세요."
 
+# xcconfig는 `//`부터 주석으로 읽는다. 그대로 쓰면 주소가 "https:"로 잘리고, 앱은 기록을 쌓기만 하고 보내지 않는다.
+BASE_URL="$(sed -n 's/^[[:space:]]*WIO_BASE_URL[[:space:]]*=[[:space:]]*//p' "$SECRETS" | tail -1)"
+if [[ "$BASE_URL" =~ ^https?:// ]]; then
+    fail "Secrets.xcconfig의 WIO_BASE_URL에 '//'가 그대로 있어 주소가 잘려요. '//'를 '/\$()/'로 바꿔 주세요 (예: https:/\$()/wio.example.com)."
+fi
+[[ -n "$BASE_URL" ]] || echo "warning: WIO_BASE_URL이 비어 있어요. 앱은 기록을 쌓기만 하고 보내지 않아요." >&2
+
 # 1. 프로젝트 생성
 echo "==> xcodegen generate"
 (cd "$APP_DIR" && xcodegen generate --quiet)
