@@ -107,6 +107,8 @@ public struct RetryPolicy: Codable, Sendable, Equatable {
             switch status {
             case 401, 403: return .pause
             case 408, 425, 429, 500...599: return .retry
+            // API는 리다이렉트하지 않는다. 앞단(로그인 프록시, 주소 이전)이 가로챈 것이라 서버에는 닿지 않았다.
+            case 300...399: return .retry
             // 지우려던 trip이 없다: 앞선 삭제가 응답만 잃었거나 이미 지워졌다. 원하던 결과다 (#88).
             case 404 where command.isDeleteTrip: return .treatAsDelivered
             default: return .reject

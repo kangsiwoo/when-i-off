@@ -119,8 +119,10 @@ xcodegen generate                                            # WhenIOff.xcodepro
 open WhenIOff.xcodeproj
 # 또는 시뮬레이터 테스트 (CI와 같음)
 xcodebuild test -project WhenIOff.xcodeproj -scheme WhenIOff \
-  -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
+  -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 ```
+
+시뮬레이터 이름은 Xcode 버전마다 다르다. `xcrun simctl list devices available`에서 고른다.
 
 `Secrets.xcconfig`가 없어도 시뮬레이터 빌드는 된다(주소·토큰 없음 → 기록을 쌓기만 하고 보내지 않는다).
 
@@ -128,7 +130,7 @@ xcodebuild test -project WhenIOff.xcodeproj -scheme WhenIOff \
 |---|---|
 | `DEVELOPMENT_TEAM` | 실기기 서명 팀 ID (Xcode → Settings → Accounts) |
 | `WIO_BUNDLE_ID` | 기본 `com.kangsiwoo.whenioff`. 무료(개인) 팀에서 이미 쓰인 ID라고 하면 바꾼다 |
-| `WIO_BASE_URL` | 백엔드 주소 → Info.plist `WIOBaseURL`. `//`가 주석이라 `http:/$()/192.168.0.10:8080`처럼 쓴다. LAN http는 ATS 예외(`NSAllowsLocalNetworking`), 그 밖은 https |
+| `WIO_BASE_URL` | 백엔드 주소 → Info.plist `WIOBaseURL`. `//`가 주석이라 `https:/$()/wio.example.com`, `http:/$()/192.168.0.10:8080`처럼 쓴다. LAN http는 ATS 예외(`NSAllowsLocalNetworking`), 그 밖은 https |
 | `WIO_API_TOKEN` | **Debug 빌드에서만** 첫 실행에 Keychain으로 옮겨진다. 비워 두고 앱 설정 화면에서 넣어도 된다. Release 번들에는 실리지 않는다 |
 
 토큰의 진실은 Keychain(`AfterFirstUnlockThisDeviceOnly`)이다 — 잠긴 기기에서 geofence로 깨어나도 읽힌다.
@@ -153,13 +155,28 @@ DEVICE="시우의 iPhone" scripts/ios-device-run.sh   # 여러 대가 연결돼 
 3. iPhone을 케이블로 연결하고 잠금 해제 → **이 컴퓨터를 신뢰**
 4. iPhone **설정 → 개인정보 보호 및 보안 → 개발자 모드** 켜기(재시동). 메뉴가 없으면 Xcode에 한 번 연결하면 생긴다
 5. 첫 설치 뒤 실행이 막히면 iPhone **설정 → 일반 → VPN 및 기기 관리**에서 개발자 앱을 **신뢰**
-6. 앱에서 위치 **항상 허용**, **정확한 위치** 켜기, 알림 허용. 설정 탭에서 토큰 확인
+6. 앱에서 위치 **항상 허용**, **정확한 위치** 켜기, 알림 허용. 설정 탭에서 주소와 토큰 확인. 전에 설치한 적이 있으면
+   Keychain에 옛 토큰이 남아 있어 xcconfig의 새 토큰이 쓰이지 않는다 — 설정 탭에서 다시 넣는다
+7. iPhone **설정 → 일반 → 백그라운드 앱 새로 고침**에서 WhenIOff 켜기. 꺼져 있거나 저전력 모드면 앱을 열지 않은 날
+   출발 알림이 오지 않는다
 
 스크립트는 `xcodebuild -allowProvisioningUpdates`로 자동 서명(프로파일 생성·기기 등록)을 하고,
 `xcrun devicectl device install app` / `device process launch`로 설치·실행한다.
+
+### 출발 알림이 이어지는 방식 (#8)
+서버는 그날 추천을 목표 도착 120분 전부터 계산한다. 그 전의 `latest`는 지난 추천이라, 앱이 그 창 안에서 한 번은 깨어나야
+알림을 예약할 수 있다.
+- **다시 조회하는 때**: 앱을 열 때, 이동이 끝났을 때(취소 포함), BGAppRefreshTask(목표까지 15분마다). 나섰거나 목표 시각이
+  지나면 다음 날 창으로 넘겨 예약하고, 조회에 실패하면 15분 뒤에 다시 한다. BGAppRefreshTask는 iOS가 미루거나 건너뛸 수 있다
+- **다시 울리는 때**: 울린 뒤에 추천 출발 시각이 10분 이상 늦춰졌고 아직 나서지 않았으면 새 시각에 다시 울린다. 하루 세 번까지
+- **지우는 때**: 그날 이미 나섰을 때(같은 출발지·방향의 다른 활성 경로로 나선 것도), 추천이 없어졌을 때, 경로를 껐을 때.
+  잠깐 나갔다 돌아와 접은 기록은 나선 것으로 치지 않는다
+- 같은 출발지·방향의 활성 경로가 둘 이상이면 알림에 경로 이름을 붙이고, 기록은 첫 승차 정류장에 들어온 경로로 바꾼다
+  (탔음/놓쳤음을 누르거나 차를 탄 속도가 잡히기 전까지). 그동안 GPS는 올리지 않고 들고 있다가 경로가 정해지면 올린다
 
 ### 아직 실기기에서 확인하지 않은 것 (#4 완료 기준)
 - `CLLocationManager` 지역 감시의 백그라운드 전달·강제 종료 후 재실행, 지하역 진입 지연의 실제 크기
 - 지역 사건으로 깨어난 백그라운드에서 `startUpdatingLocation`이 계속 도는지
 - 알림 백그라운드 액션(탔음/놓쳤음)이 잠긴 기기에서 기록·전송까지 끝나는지
+- BGAppRefreshTask가 아침 창 안에서 실제로 깨어나는 빈도
 - Time Sensitive 알림 엔타이틀먼트(지금은 없음 → 집중 모드에서는 일반 알림)

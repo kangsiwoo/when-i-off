@@ -107,4 +107,13 @@ public struct RecorderRoute: Codable, Sendable, Equatable {
     func legIndex(of legId: Int64) -> Int? {
         transitLegs.firstIndex { $0.legId == legId }
     }
+
+    /// 같은 곳에서 같은 방향으로 가는 경로인가 (자기 자신 포함). 집을 나선 것만으로는 이 중 어느 경로인지 모르고,
+    /// 하나로 나섰으면 나머지의 출발 알림도 필요 없다.
+    func isAlternative(to other: RecorderRoute) -> Bool {
+        direction == other.direction && origin.distance(to: other.origin) <= Self.sameOriginDistance
+    }
+
+    /// 출발지 geofence 반경과 같다. 플래너로 만든 경로는 같은 집이라도 고른 점이 조금씩 다르다.
+    static let sameOriginDistance: Double = 100
 }

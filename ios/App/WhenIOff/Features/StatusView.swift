@@ -36,8 +36,14 @@ struct StatusView: View {
                         value: progress.attemptSeq > 1
                             ? "\(progress.phase.text) (\(progress.attemptSeq)번째)" : progress.phase.text)
                 }
-                if trip.legs.contains(where: { $0.phase == .waiting }) {
-                    // 알림을 놓쳤을 때 앱에서 누르는 버튼. 지금 기다리는 시도에 적용된다 (legId·seq 없이).
+                if let index = trip.answerableLegIndex {
+                    // 알림을 놓쳤거나, 지하라 승차 정류장 도착이 안 잡혀 알림이 오지 않았을 때 앱에서 누르는 버튼.
+                    // 지금 기다리는(없으면 다음) 구간에 적용된다 (legId·seq 없이).
+                    if trip.legs[index].phase == .notStarted {
+                        Text("정류장 도착이 잡히지 않아도 \(trip.route.transitLegs[index].board.name)에서 누르면 기록돼요.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     HStack {
                         Button("탔음") {
                             session.handle(.userCaught(legId: nil, attemptSeq: nil, at: Date(), departedAt: nil))

@@ -80,10 +80,13 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [HTTPRequest] = []
     var responses: [String: HTTPResponse] = [:]
+    /// 응답을 주기 전에 부른다 (조회하는 동안 시간이 흐르는 것을 흉내 낸다).
+    var onSend: (() -> Void)?
 
     var requests: [HTTPRequest] { lock.withLock { _requests } }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        onSend?()
         let response: HTTPResponse? = lock.withLock {
             _requests.append(request)
             return responses["\(request.method) \(request.url.path)"]

@@ -13,11 +13,7 @@ struct WhenIOffApp: App {
                 .environmentObject(model)
         }
         .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .active: Task { await model.becameActive() }
-            case .background: model.enteredBackground()
-            default: break
-            }
+            if phase == .active { Task { await model.becameActive() } }
         }
     }
 }

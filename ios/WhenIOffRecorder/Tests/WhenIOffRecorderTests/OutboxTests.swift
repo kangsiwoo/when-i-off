@@ -290,6 +290,40 @@ struct OutboxTests {
         #expect(outbox.pending.isEmpty)
     }
 
+    /// 같은 방향의 다른 경로로 바뀌고 되돌아와도(첫 정류장 둘을 지났다) 서버에는 마지막 경로의 trip 하나만 남는다.
+    @Test func switchingRoutesLeavesOneTripOnTheServer() async throws {
+        let backend = FakeBackend()
+        let api = api(backend)
+        let routes = Sample.routes + [Sample.toWorkByBus]
+        let plan = GeofencePlanner().plan(routes: routes, now: kst(7, 0))
+        var recorder = Recorder(routes: routes, plan: plan)
+        var outbox = try Outbox(store: InMemoryOutboxStore())
+        let events: [(RegionRole, Date)] = [
+            (.boardStop(routeId: 3, legId: Sample.directBusLegId), kst(7, 36)),
+            (.boardStop(routeId: 1, legId: Sample.gtxLegId), kst(7, 40)),
+            (.destination(routeId: 1), kst(8, 30)),
+        ]
+        func run(_ event: RecorderEvent, now: Date) async throws {
+            for effect in recorder.handle(event) {
+                switch effect {
+                case .enqueue(let command): try outbox.enqueue(command, now: now)
+                case .discardOutbox(let key): try outbox.discard(trip: key, now: now)
+                default: break
+                }
+            }
+            try await drain(&outbox, api, now: now)
+        }
+        try await run(.regionExited(Sample.region(.origin(routeId: 1), in: plan), at: kst(7, 31)), now: kst(7, 31))
+        for (role, at) in events { try await run(.regionEntered(Sample.region(role, in: plan), at: at), now: at) }
+
+        let trips = await backend.trips
+        #expect(trips.map(\.routeId) == [1])
+        #expect(trips.first?.arrivedDestinationAt != nil)
+        #expect(await backend.attemptField(trip: trips[0].id, leg: Sample.gtxLegId, seq: 1, "result") == "CAUGHT")
+        #expect(outbox.pending.isEmpty)
+        #expect(outbox.deadLetters.isEmpty)
+    }
+
     /// 삭제가 응답만 잃었으면 다시 보낸다. 서버는 이미 지워 404를 주고, 그것을 성공으로 본다 (DeadLetter 없음).
     @Test func deleteThatLostItsResponseTreats404AsDone() async throws {
         let backend = FakeBackend()
@@ -435,7 +469,8 @@ struct RetryPolicyTests {
         #expect(policy.delay(afterFailures: 0) == 0)
     }
 
-    @Test(arguments: [408, 425, 429, 500, 502, 503])
+    /// 3xx는 앞단(로그인 프록시 등)이 가로챈 것이다. 기록이 서버에 닿지 않았으니 버리지 않는다.
+    @Test(arguments: [302, 307, 408, 425, 429, 500, 502, 503, 530])
     func transientStatusesAreRetried(status: Int) {
         #expect(policy.decide(.http(status: status, problem: nil, body: nil), for: gps) == .retry)
     }

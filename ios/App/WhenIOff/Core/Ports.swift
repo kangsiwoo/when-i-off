@@ -23,6 +23,8 @@ protocol RecordingNotifying: AnyObject {
     func removeBoardingPrompt(legId: Int64)
     /// 평소와 다른 방향의 기록 시작. 알림에 취소 액션을 단다.
     func showTripStarted(_ key: TripKey, direction: CommuteDirection)
+    /// 예약된 출발 알림을 지운다 (``DepartureAlertScheduling/cancel(_:)``과 같은 것) — 나선 뒤에는 울릴 이유가 없다.
+    func cancel(_ identifiers: [String])
 }
 
 /// 출발 알림 예약. 구현: `NotificationService`.

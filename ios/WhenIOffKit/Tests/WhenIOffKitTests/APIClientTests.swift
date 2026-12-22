@@ -182,6 +182,12 @@ struct APIClientTests {
         #expect(error == .http(status: 502, problem: nil, body: "Bad Gateway"))
     }
 
+    /// 리다이렉트는 본문이 비어 온다. 화면에 빈 줄이 아니라 상태 코드가 보여야 한다.
+    @Test func emptyErrorBodyShowsTheStatus() {
+        #expect(APIError.http(status: 302, problem: nil, body: "").message == "HTTP 302")
+        #expect(APIError.http(status: 502, problem: nil, body: "Bad Gateway").message == "Bad Gateway")
+    }
+
     @Test func unreadableSuccessBodyIsADecodingError() async throws {
         let transport = RecordingTransport.ok(json: #"{"unexpected":true}"#)
         let error = await #expect(throws: APIError.self) { _ = try await client(transport).routes() }
