@@ -37,6 +37,7 @@ const accuracy: LegArrivalAccuracy = {
   routeLegId: LEG_ID,
   generatedAt: "2026-10-01T00:00:00Z",
   realtime: true,
+  pollingIdle: false,
   lastPolledAt: "2026-09-30T23:57:00Z",
   lastPollVehicleCount: 2,
   pollsLast24h: 180,
@@ -137,6 +138,7 @@ describe("arrival accuracy panel (#118)", () => {
         routeLegId: LEG_ID,
         generatedAt: "2026-10-01T00:00:00Z",
         realtime: true,
+        pollingIdle: false,
         pollsLast24h: 0,
         recentArrivals: [],
         leadTimeRows: [],
@@ -152,11 +154,19 @@ describe("arrival accuracy panel (#118)", () => {
   });
 
   it("tells resting between windows apart from being stopped for a day", async () => {
-    open(() => json({ ...accuracy, lastPolledAt: "2026-09-30T19:00:00Z" }));
+    open(() => json({ ...accuracy, lastPolledAt: "2026-09-30T19:00:00Z", pollingIdle: true }));
     const p = await panel();
     expect(await p.findByText("쉬는 중")).toBeInTheDocument();
     expect(p.getByText(/^5시간 전/)).toBeInTheDocument();
     expect(p.getByRole("link", { name: "운영" })).toHaveAttribute("href", "/ops");
+  });
+
+  it("does not call it resting when polling should be running", async () => {
+    open(() => json({ ...accuracy, lastPolledAt: "2026-09-30T23:30:00Z" }));
+    const p = await panel();
+    expect(await p.findByText("멈춤")).toBeInTheDocument();
+    expect(p.getByText(/10분 넘게 성공한 조회가 없습니다/)).toBeInTheDocument();
+    expect(p.queryByText(/쉬는 것이 정상/)).toBeNull();
   });
 
   it("warns when nothing was collected for over 24 hours", async () => {
@@ -172,6 +182,7 @@ describe("arrival accuracy panel (#118)", () => {
         routeLegId: LEG_ID,
         generatedAt: "2026-10-01T00:00:00Z",
         realtime: false,
+        pollingIdle: false,
         pollsLast24h: 0,
         recentArrivals: [],
         leadTimeRows: [],

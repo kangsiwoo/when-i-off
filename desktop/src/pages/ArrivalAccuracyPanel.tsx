@@ -68,7 +68,7 @@ function Accuracy({
   return (
     <>
       <CollectionFacts accuracy={accuracy} state={state} />
-      <CollectionNote state={state} routeId={routeId} />
+      <CollectionNote state={state} routeId={routeId} pollsLast24h={accuracy.pollsLast24h} />
       {(state !== "unlinked" || hasRecords) && (
         <>
           <h3>남은 시간별 예측 오차</h3>
@@ -121,14 +121,22 @@ function CollectionFacts({
   );
 }
 
-function CollectionNote({ state, routeId }: { state: CollectionState; routeId: number }) {
+function CollectionNote({
+  state,
+  routeId,
+  pollsLast24h,
+}: {
+  state: CollectionState;
+  routeId: number;
+  pollsLast24h: number;
+}) {
   if (state === "live") return null;
   if (state === "unlinked")
     return (
       <p className="muted small">
-        실시간 도착 정보(TAGO)에 이어지지 않은 버스라 도착 기록을 모으지 않습니다.{" "}
-        <Link to={`/routes/${routeId}`}>경로 상세</Link>에서 "실시간 연결"을 할 수 있는지
-        확인하세요.
+        노선이나 승차 정류장이 실시간 도착 정보(TAGO)에 이어지지 않아 도착 기록을 모으지 않습니다.{" "}
+        <Link to={`/routes/${routeId}`}>경로 상세</Link>에서 "실시간 연결"을 할 수 있는지, 그 노선이
+        서는 정류장을 골랐는지 확인하세요.
       </p>
     );
   if (state === "resting")
@@ -142,7 +150,9 @@ function CollectionNote({ state, routeId }: { state: CollectionState; routeId: n
     <p className="muted small">
       {state === "never"
         ? "성공한 조회가 아직 한 번도 없습니다."
-        : "24시간 넘게 성공한 조회가 없습니다."}{" "}
+        : pollsLast24h > 0
+          ? "10분 넘게 성공한 조회가 없습니다."
+          : "24시간 넘게 성공한 조회가 없습니다."}{" "}
       경로가 사용 중인지, <Link to="/ops">운영</Link>에서 폴링이 켜져 있고 실패하지 않는지
       확인하세요.
     </p>

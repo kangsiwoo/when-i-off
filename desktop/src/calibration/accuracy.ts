@@ -14,8 +14,8 @@ export const LIVE_WITHIN_SEC = 10 * 60;
  * - `unlinked`: 실시간 노선에 이어지지 않아 조회하지 않는 구간
  * - `never`: 조회할 수 있는데 아직 한 번도 성공하지 않음
  * - `live`: 방금까지 조회함
- * - `resting`: 24시간 안에는 조회했음. 폴링은 출퇴근 시간대에만 돌므로 그 밖의 시간에는 이것이 정상이다
- * - `stopped`: 24시간 넘게 성공한 조회가 없음
+ * - `resting`: 24시간 안에는 조회했고 지금은 폴링 시간대 밖이라 쉬는 것이 정상
+ * - `stopped`: 조회해야 할 때인데(폴링이 꺼진 때 포함) 조회가 끊겼거나, 24시간 넘게 성공한 조회가 없음
  */
 export type CollectionState = "unlinked" | "never" | "live" | "resting" | "stopped";
 
@@ -27,7 +27,7 @@ export function collectionState(a: LegArrivalAccuracy): CollectionState {
   if (!a.realtime) return "unlinked";
   if (a.lastPolledAt == null) return "never";
   if (secondsSince(a.lastPolledAt, a.generatedAt) <= LIVE_WITHIN_SEC) return "live";
-  return a.pollsLast24h > 0 ? "resting" : "stopped";
+  return a.pollingIdle && a.pollsLast24h > 0 ? "resting" : "stopped";
 }
 
 /** `방금`, `3분 전`, `5시간 전`, `2일 전`. 내림한다. */
@@ -52,7 +52,7 @@ export function biasText(biasSec: number): string {
   return `평균 ${formatDuration(Math.abs(biasSec))} ${biasSec > 0 ? "늦게" : "일찍"} 옴`;
 }
 
-/** 표 전체의 갱신 시각. 배치가 모든 행을 한 번에 쓰므로 행마다 적지 않고 가장 늦은 것 하나만 보여 준다. */
+/** 표 전체의 갱신 시각: 가장 늦게 바뀐 행의 것. 배치는 값이 바뀐 행만 고쳐 쓰므로 행마다 다를 수 있다. */
 export function latestUpdate(rows: readonly LeadTimeCalibrationRow[]): string {
   return rows.reduce((latest, r) => {
     return Date.parse(r.updatedAt) > Date.parse(latest) ? r.updatedAt : latest;

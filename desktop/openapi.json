@@ -917,6 +917,9 @@
             },
             "type": "array"
           },
+          "pollingIdle": {
+            "type": "boolean"
+          },
           "pollsLast24h": {
             "format": "int32",
             "type": "integer"
@@ -938,6 +941,7 @@
         "required": [
           "generatedAt",
           "leadTimeRows",
+          "pollingIdle",
           "pollsLast24h",
           "realtime",
           "recentArrivals",

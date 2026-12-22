@@ -16,6 +16,7 @@ const base: LegArrivalAccuracy = {
   routeLegId: 21,
   generatedAt: NOW,
   realtime: true,
+  pollingIdle: false,
   pollsLast24h: 0,
   recentArrivals: [],
   leadTimeRows: [],
@@ -33,8 +34,10 @@ describe("collectionState", () => {
     ["never", {}],
     ["live", { lastPolledAt: "2026-09-30T23:59:00Z", pollsLast24h: 1 }],
     ["live", { lastPolledAt: "2026-09-30T23:50:00Z", pollsLast24h: 1 }],
-    ["resting", { lastPolledAt: "2026-09-30T23:49:59Z", pollsLast24h: 1 }],
-    ["stopped", { lastPolledAt: "2026-09-29T23:00:00Z", pollsLast24h: 0 }],
+    ["resting", { lastPolledAt: "2026-09-30T23:49:59Z", pollsLast24h: 1, pollingIdle: true }],
+    // 조회할 시간대인데(또는 폴링이 꺼져서) 끊긴 것은 쉬는 것이 아니다.
+    ["stopped", { lastPolledAt: "2026-09-30T23:49:59Z", pollsLast24h: 1, pollingIdle: false }],
+    ["stopped", { lastPolledAt: "2026-09-29T23:00:00Z", pollsLast24h: 0, pollingIdle: true }],
   ] as const)("is %s for %o", (state, over) => {
     expect(collectionState({ ...base, ...over })).toBe(state);
   });

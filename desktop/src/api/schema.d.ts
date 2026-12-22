@@ -770,6 +770,7 @@ export interface components {
       /** Format: date-time */
       lastPolledAt?: string | null;
       leadTimeRows: components["schemas"]["LeadTimeCalibrationRowResponse"][];
+      pollingIdle: boolean;
       /** Format: int32 */
       pollsLast24h: number;
       realtime: boolean;

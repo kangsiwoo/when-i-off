@@ -66,7 +66,7 @@ export function useRouteCalibration(id: number) {
 export const ACCURACY_REFRESH_MS = 60_000;
 
 /**
- * 버스 구간의 도착 수집 상태와 예측 정확도 (#118). 경로 아래 캐시라 구간을 바꾸거나 실시간에 이으면 함께 다시 받는다.
+ * 버스 구간의 도착 수집 상태와 예측 정확도 (#118). 경로 아래 캐시라 구간을 바꾸면 함께 다시 받는다.
  */
 export function useLegArrivalAccuracy(routeId: number, legId: number) {
   const api = useApi();
