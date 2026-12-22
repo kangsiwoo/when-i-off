@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -170,6 +171,54 @@ class RealtimeLinkApiIT
         }
 
         @Test
+        fun `a leg edited while TAGO was being searched is left alone and reported as 409`() {
+            val routeId = createRoute()
+            val edited =
+                jdbcTemplate.queryForObject(
+                    """
+                    INSERT INTO transit_stops (mode, stdg_cd, external_id, name, lat, lng)
+                    VALUES ('BUS', 'ODSAY-P2', 'P2-EDITED', '고친 하차 정류장', 37.2, 127.07) RETURNING id
+                    """.trimIndent(),
+                    Long::class.java,
+                )!!
+            duringStopLookup {
+                jdbcTemplate.update(
+                    "UPDATE route_legs SET alight_stop_id = ? WHERE commute_route_id = ? AND leg_type = 'TRANSIT'",
+                    edited,
+                    routeId,
+                )
+            }
+
+            link(routeId)
+                .andExpect(status().isConflict)
+                .andExpect(jsonPath("$.detail").value(containsString("4108번 구간이 바뀌었거나 지워져")))
+
+            assertEquals(
+                1,
+                count(
+                    "route_legs r JOIN transit_lines l ON l.id = r.transit_line_id " +
+                        "WHERE l.stdg_cd = 'ODSAY-P2' AND r.alight_stop_id = $edited",
+                ),
+            )
+            assertEquals(0, count("transit_lines WHERE stdg_cd = '31240'"))
+        }
+
+        @Test
+        fun `a leg deleted while TAGO was being searched is reported as 409`() {
+            val routeId = createRoute()
+            duringStopLookup {
+                jdbcTemplate.update(
+                    "DELETE FROM route_legs WHERE commute_route_id = ? AND leg_type = 'TRANSIT'",
+                    routeId,
+                )
+            }
+
+            link(routeId).andExpect(status().isConflict)
+
+            assertEquals(0, count("transit_lines WHERE stdg_cd = '31240'"))
+        }
+
+        @Test
         fun `an unknown route is 404`() {
             link(999_999).andExpect(status().isNotFound)
         }
@@ -184,6 +233,14 @@ class RealtimeLinkApiIT
 
         private fun link(routeId: Long): ResultActions =
             mockMvc.perform(post("/api/v1/commute-routes/$routeId/realtime-link").authed())
+
+        /** 마지막 외부 호출(경유 정류장)에 답하기 직전에 다른 요청이 구간을 고친 상황을 만든다. */
+        private fun duringStopLookup(edit: () -> Unit) {
+            dispatcher.responses["getRouteAcctoThrghSttnList"] = {
+                edit()
+                Fixtures.json("tago/getRouteAcctoThrghSttnList_ok.json")
+            }
+        }
 
         private fun count(fromWhere: String): Int =
             jdbcTemplate.queryForObject("SELECT count(*) FROM $fromWhere", Int::class.java)!!

@@ -16,6 +16,10 @@ spring:
     # db/seed는 스키마가 아니라 시드 데이터(R__ 반복 마이그레이션)다. 테스트 프로필에서는
     # 빼서(아래) 테스트가 빈 마스터 테이블을 전제로 돌 수 있게 한다.
     locations: classpath:db/migration,classpath:db/seed
+    # 이전 jar로 되돌려도 떠야 한다. 새 릴리스가 넣은 V__는 기본값(*:future)이 봐주지만, 새 R__ 시드는 이전 jar에 파일이
+    # 없으면 missing이라 검증에서 막힌다. 시드는 데이터라 없어도 스키마와 어긋나지 않으므로 반복 마이그레이션만 봐준다.
+    # 빠진 V__는 그대로 실패한다. 값을 쓰면 기본값이 사라지므로 *:future도 같이 적는다 (#120).
+    ignore-migration-patterns: "*:future,repeatable:missing"
   jackson:
     default-property-inclusion: non_null
   mvc:

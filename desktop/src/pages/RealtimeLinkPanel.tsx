@@ -1,18 +1,11 @@
 import type { RealtimeLinkLeg, RouteLeg } from "../api/client";
 import { useLinkRealtime } from "../api/queries";
+import { isPlannerBus } from "../planner/planner";
 import { SaveError } from "./Status";
-
-/** backend `PlannerNamespaces.BUS`와 같다 — 플래너가 만든(아직 TAGO에 잇지 않은) 버스 노선. */
-const PLANNER_BUS = /^ODSAY(-P\d{1,4})?$/;
 
 function isPlannerBusLeg(leg: RouteLeg): boolean {
   const line = leg.transitLine;
-  return (
-    leg.legType === "TRANSIT" &&
-    line?.mode === "BUS" &&
-    line.stdgCd != null &&
-    PLANNER_BUS.test(line.stdgCd)
-  );
+  return leg.legType === "TRANSIT" && line?.mode === "BUS" && isPlannerBus(line.stdgCd);
 }
 
 const STATUS_LABEL: Record<RealtimeLinkLeg["status"], string> = {
@@ -51,7 +44,16 @@ export function RealtimeLinkPanel({ routeId, legs }: { routeId: number; legs: Ro
           </button>
         </p>
       )}
-      {link.error && <SaveError error={link.error} />}
+      {link.error && (
+        <>
+          <SaveError error={link.error} />
+          {/* 구간마다 따로 저장되어, 뒤 구간에서 오류가 나도 앞 구간은 이어진 채로 남는다. */}
+          <p>
+            일부 구간은 이미 이어졌을 수 있습니다. 위 구간 표는 다시 불러온 지금 상태입니다. 다시
+            시도하면 남은 구간만 잇습니다.
+          </p>
+        </>
+      )}
       {link.data && (
         <>
           <p role="status">

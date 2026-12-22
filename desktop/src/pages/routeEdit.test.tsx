@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
   CommuteRouteDetail,
@@ -308,6 +308,103 @@ describe("leg editor", () => {
     expect(alert).toHaveTextContent(
       "도보와 대중교통이 번갈아 와야 합니다 (구간 1·2이 둘 다 도보).",
     );
+  });
+});
+
+describe("leg editor: drafts and background refetches (#120)", () => {
+  const travel = () => screen.findByLabelText("계획 소요 (분)");
+
+  it("keeps typed edits when a background refetch succeeds or fails", async () => {
+    let fail = false;
+    const { fetch, queryClient } = renderApp(
+      "/routes/7/edit",
+      backend(fullDetail, (_req, url) =>
+        fail && url.pathname === "/api/v1/commute-routes/7"
+          ? json({ status: 404, title: "Not Found", detail: "x" }, 404)
+          : undefined,
+      ),
+    );
+    fireEvent.change(await travel(), { target: { value: "33" } });
+
+    // 쿼리 결과는 타이머를 거쳐 화면에 닿으므로 다시 그린 뒤에 본다.
+    const refetch = () =>
+      act(async () => {
+        await queryClient.invalidateQueries({ queryKey: ["commute-routes", 7] });
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    await refetch();
+    expect(await travel()).toHaveValue(33);
+
+    fail = true;
+    await refetch();
+    expect(calls(fetch, "GET", "/api/v1/commute-routes/7")).toHaveLength(3);
+    expect(await travel()).toHaveValue(33);
+  });
+
+  it("starts over from the other route's legs when the URL moves to another route", async () => {
+    const other: CommuteRouteDetail = {
+      route: { ...route, id: 8, name: "다른 경로" },
+      legs: [walkFixture, { ...transitFixture, plannedTravelSec: 600 }, lastWalk],
+    };
+    const { router } = renderApp(
+      "/routes/8/edit",
+      backend(fullDetail, (_req, url) =>
+        url.pathname === "/api/v1/commute-routes/8" ? json(other) : undefined,
+      ),
+    );
+    expect(await travel()).toHaveValue(10);
+    await act(() => router.navigate("/routes/7/edit"));
+    await waitFor(async () => expect(await travel()).toHaveValue(20));
+    await act(() => router.navigate("/routes/8/edit"));
+    await waitFor(async () => expect(await travel()).toHaveValue(10));
+  });
+});
+
+describe("leg editor: planner stops (#120)", () => {
+  const busStop = (id: number, stdgCd: string): TransitStop => ({
+    ...stop(id, "시험 정류장", 37.2, 127.09),
+    mode: "BUS",
+    stdgCd,
+  });
+  // 실시간에 이은 뒤에는 같은 정류장이 플래너 행과 TAGO 행으로 둘 있다.
+  const both = [busStop(61, "ODSAY-P2"), busStop(62, "99999")];
+
+  async function openStops(stdgCd: string) {
+    const busLine: TransitLine = { ...line, id: 60, mode: "BUS", name: "시험 1번", stdgCd };
+    const leg: RouteLeg = {
+      ...transitFixture,
+      transitLineId: 60,
+      transitLine: busLine,
+      boardStopId: 62,
+      boardStop: both[1],
+      alightStopId: 63,
+      alightStop: busStop(63, "99999"),
+    };
+    renderApp(
+      "/routes/7/edit",
+      backend({ route, legs: [walkFixture, leg, lastWalk] }, (_req, url) =>
+        url.pathname === "/api/v1/transit-stops/nearby" ? json(both) : undefined,
+      ),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "앞 도보 끝 근처" }));
+    return within(await screen.findByRole("list", { name: "승차 정류장 후보" }));
+  }
+  const candidateMarkers = () =>
+    screen.getAllByRole("button", { name: /^마커 누르기: 시험 정류장/ });
+
+  it("hides planner stops, in the list and on the map, for a line that is not a planner line", async () => {
+    const list = await openStops("99999");
+    expect(list.getAllByRole("button")).toHaveLength(1);
+    expect(candidateMarkers()).toHaveLength(1);
+    fireEvent.click(list.getByRole("button"));
+    // TAGO 정류장이 남았다: 고른 뒤에도 바뀐 것이 없다.
+    expect(screen.queryByText("저장 안 된 변경")).not.toBeInTheDocument();
+  });
+
+  it("keeps them for a planner line", async () => {
+    const list = await openStops("ODSAY-P2");
+    expect(list.getAllByRole("button")).toHaveLength(2);
+    expect(candidateMarkers()).toHaveLength(2);
   });
 });
 

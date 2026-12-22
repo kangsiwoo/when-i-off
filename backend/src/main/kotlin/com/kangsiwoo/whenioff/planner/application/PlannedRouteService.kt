@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional
  * (`PollingCycleService`, BUS + hasRealtimeApi + stdgCd)이 TAGO로 보내면 안 된다. TAGO/GBIS와 잇는 것은 후속 작업이다.
  * `transit_line_stops`는 채우지 않는다 — ODsay는 승차~하차 구간만 주고 노선 전체의 정류장 순서·방향은 주지 않아서
  * 시드·TAGO 행과 같은 `(direction_code, seq_no)` 의미로 넣을 수 없다. 비어 있으면 `LegDirectionResolver`가 방향을
- * null로 돌려주고, 그 구간은 폴링·시간표 조회에서 빠진다(GTX-A는 시드 행이 있어 그대로 방향이 잡힌다).
+ * null로 돌려주고, 그 구간은 폴링·시간표 조회에서 빠진다(GTX-A는 두 역이 모두 시드에 있으면 방향이 잡힌다).
  */
 @Service
 class PlannedRouteService(

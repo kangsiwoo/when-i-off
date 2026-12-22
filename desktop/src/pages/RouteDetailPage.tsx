@@ -99,7 +99,8 @@ function RouteDetail({ id }: { id: number }) {
           </tbody>
         </table>
       )}
-      <RealtimeLinkPanel routeId={route.id} legs={legs} />
+      {/* 연결 결과는 그 경로의 것이다. 다른 경로로 옮기면 버린다. */}
+      <RealtimeLinkPanel key={route.id} routeId={route.id} legs={legs} />
     </section>
   );
 }

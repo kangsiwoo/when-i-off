@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  useIsMutating,
   useMutation,
   useQueries,
   useQuery,
@@ -464,30 +465,40 @@ export function useRouteCandidates(q: CandidateQuery | null) {
   });
 }
 
-/** 고른 후보로 경로·노선·정류장·구간을 한 번에 만든다. 응답(경로 상세)을 상세 캐시에 넣는다. */
+const realtimeLinkKey = (routeId: number) => ["realtime-link", routeId];
+
 /**
- * 플래너가 만든 버스 구간을 TAGO 실시간 노선·정류장에 잇는다 (#107). 이은 구간이 있으면 경로 상세와
- * 노선·정류장 캐시를 다시 받는다 — 구간의 노선이 바뀐다.
+ * 플래너가 만든 버스 구간을 TAGO 실시간 노선·정류장에 잇는다 (#107). 구간의 노선·정류장이 바뀌므로 경로 상세와
+ * 노선·정류장 캐시를 다시 받는다. 서버는 구간마다 따로 저장해서 오류(502)가 나도 앞 구간은 이미 바뀌었을 수 있고,
+ * 다시 부르면 `linked`가 0일 수 있다. 그래서 결과와 상관없이 다시 받는다 (#120).
  */
 export function useLinkRealtime(id: number) {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: realtimeLinkKey(id),
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/commute-routes/{id}/realtime-link", { params: { path: { id } } }),
       ),
-    onSuccess: (result) =>
-      result.linked > 0
-        ? Promise.all([
-            queryClient.invalidateQueries({ queryKey: ["commute-routes", id], exact: true }),
-            queryClient.invalidateQueries({ queryKey: ["transit-lines"] }),
-            queryClient.invalidateQueries({ queryKey: ["transit-stops"] }),
-          ])
-        : undefined,
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["commute-routes", id], exact: true }),
+        queryClient.invalidateQueries({ queryKey: ["transit-lines"] }),
+        queryClient.invalidateQueries({ queryKey: ["transit-stops"] }),
+      ]),
   });
 }
 
+/**
+ * 이 경로를 실시간에 잇는 중인지. 버튼을 누른 화면을 떠나도 요청은 계속되므로 다른 화면(구간 편집)이 본다.
+ * 끝난 뒤 다시 받는 상세까지 도착해야 false가 된다(`onSettled`가 그 조회를 기다린다).
+ */
+export function useIsLinkingRealtime(id: number): boolean {
+  return useIsMutating({ mutationKey: realtimeLinkKey(id) }) > 0;
+}
+
+/** 고른 후보로 경로·노선·정류장·구간을 한 번에 만든다. 응답(경로 상세)을 상세 캐시에 넣는다. */
 export function useCreatePlannedRoute() {
   const api = useApi();
   const queryClient = useQueryClient();

@@ -10,7 +10,7 @@ import com.kangsiwoo.whenioff.transit.domain.TransitMode
  *    ODsay 자체 ID(노선 `busID`, 정류장 `stationID`)
  *  - SUBWAY: `ODSAY-SUBWAY` + 노선은 `subwayCode`, 역은 ODsay `stationID`
  *  - GTX: GTX-A(`subwayCode` 91)는 시드 노선 `GTX-A`/`L09`와 시드 역(`GTX-A`/`X108`~`X111`, 이름으로 맞춘다)에 붙이고,
- *    시드에 없는 역은 `ODSAY-SUBWAY` + ODsay `stationID`로 만든다
+ *    한쪽이라도 시드에 없는 구간은 두 역 모두 `ODSAY-SUBWAY` + ODsay `stationID`로 만든다
  *
  * 경로 생성 요청은 클라이언트가 초안을 돌려보내는 것이라, 이 네임스페이스 밖의 키(예: TAGO `cityCode`)로는 만들거나
  * 붙이지 못하게 막는다.

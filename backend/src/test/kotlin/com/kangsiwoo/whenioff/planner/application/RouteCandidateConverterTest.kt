@@ -215,6 +215,22 @@ class RouteCandidateConverterTest {
     }
 
     @Test
+    fun `when only one GTX-A end is seeded both ends use ODsay ids so the direction stays unknown`() {
+        // 시드 역이 한쪽만 붙으면 LegDirectionResolver가 하차 순서를 모른 채 방향을 골라 반대 방향 시간표를 줄 수 있다
+        for (missing in listOf("수서", "동탄")) {
+            val gtx =
+                RouteCandidateConverter(SEEDED_GTX - missing)
+                    .convert(fixture("searchPubTransPathT_gtx_synthetic.json"), ORIGIN, DEST)
+                    .candidates
+                    .first()
+                    .legs[1]
+
+            assertEquals("ODSAY-SUBWAY" to "9104", gtx.boardStop!!.key(), "$missing 시드 없음")
+            assertEquals("ODSAY-SUBWAY" to "9101", gtx.alightStop!!.key(), "$missing 시드 없음")
+        }
+    }
+
+    @Test
     fun `walk-only paths, missing ids and same board-alight stops are excluded rather than invented`() {
         val walk = """{"trafficType":3,"distance":100,"sectionTime":2}"""
         val info = """{"totalTime":20,"totalWalk":100,"payment":1400}"""
