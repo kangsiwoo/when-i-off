@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 from whenioff_analytics import defaults
-from whenioff_analytics.daytype import kst_date_of, kst_time_of, resolve_day_type
+from whenioff_analytics.daytype import KST, kst_date_of, kst_time_of, resolve_day_type
+from whenioff_analytics.io.arrivals import load_realtime_snapshot
 from whenioff_analytics.io.calibration import (
+    load_lead_time_rows,
     load_prediction_rows,
     load_travel_time_rows,
     load_walking_profiles_for_user,
@@ -19,6 +21,7 @@ from whenioff_analytics.io.routes import CommuteRoute, RouteLeg, load_route
 from whenioff_analytics.io.schedules import load_scheduled_departures
 from whenioff_analytics.io.signals import CycleBand, ResolvedCycle, load_signal_cycles, resolve_cycle
 from whenioff_analytics.model.calibration import WalkingProfile
+from whenioff_analytics.model.candidates import timetable_outside_realtime
 from whenioff_analytics.model.distributions import planned_walk_distance_m, walk_time
 from whenioff_analytics.model.lookup import (
     Resolved,
@@ -40,10 +43,24 @@ from whenioff_analytics.model.recommend import (
 class NoCandidateVehiclesError(Exception):
     def __init__(self, route_leg_id: int, window_start: datetime, window_end: datetime) -> None:
         super().__init__(
-            f"route_leg {route_leg_id}: no scheduled departure between "
+            f"route_leg {route_leg_id}: no scheduled or realtime vehicle between "
             f"{window_start.isoformat()} and {window_end.isoformat()}"
         )
         self.route_leg_id = route_leg_id
+
+
+class RealtimeVehicleOutOfReachError(Exception):
+    """지금 보이는 차로는 이미 늦었다.
+
+    실시간 목록에는 30~40분 안에 올 차만 있어, 다음 차가 아직 안 보이면 곧 떠날 차를 골라 "벌써 나갔어야
+    한다"는 추천이 나온다. 뒤차로도 될 수 있으니 적재하지 않고 앞서 낸 추천을 그대로 둔다.
+    """
+
+    def __init__(self, leave_home_at: datetime, now: datetime) -> None:
+        super().__init__(
+            f"the realtime vehicle needs leaving home by {leave_home_at.isoformat()}, "
+            f"already past at {now.isoformat()}"
+        )
 
 
 class IncompleteLegError(Exception):
@@ -103,14 +120,17 @@ def compute_recommendation(
     target_arrival_at: datetime,
     probability: float = defaults.DEFAULT_PROBABILITY,
     lookback_hours: float = defaults.DEFAULT_LOOKBACK_HOURS,
+    now: datetime | None = None,
 ) -> RecommendationResult:
+    """`now`(없으면 시스템 시계)는 실시간 후보에만 쓴다: 어느 조회까지 알았는지, 그 차에 닿을 수 있는지."""
+    now = now or datetime.now(UTC)
     route = load_route(conn, route_id)
     if not route.legs:
         raise IncompleteLegError(route_id, "commute route has no legs")
-    built = _build_legs(conn, route, target_arrival_at, lookback_hours)
+    built = _build_legs(conn, route, target_arrival_at, lookback_hours, now)
     legs = tuple(leg for leg, _ in built)
     recommendation = recommend_departure(legs, target_arrival_at, probability)
-    return RecommendationResult(
+    result = RecommendationResult(
         route=route,
         target_arrival_at=target_arrival_at,
         probability=probability,
@@ -118,6 +138,12 @@ def compute_recommendation(
         inputs=tuple(inputs for _, inputs in built),
         recommendation=recommendation,
     )
+    if recommendation.leave_home_at < now and any(
+        result.candidate_inputs(c.route_leg_id, c.candidate).lead_sec is not None
+        for c in recommendation.chosen
+    ):
+        raise RealtimeVehicleOutOfReachError(recommendation.leave_home_at, now)
+    return result
 
 
 def store(conn: Connection, result: RecommendationResult) -> tuple[SaveOutcome, int]:
@@ -145,6 +171,7 @@ def _build_legs(
     route: CommuteRoute,
     target_arrival_at: datetime,
     lookback_hours: float,
+    now: datetime,
 ) -> list[tuple[Leg, LegInputs]]:
     # 신호 주기는 요일유형 × 시간대별이라 "언제 그 횡단보도에 서는가"가 필요하지만, 그 시각은
     # 역산이 끝나야 나온다. 지금은 목표 도착 시각의 시간대로 한 번에 고른다 — 통근 한 번은
@@ -160,7 +187,7 @@ def _build_legs(
         if leg.leg_type == "WALK":
             legs.append(_walk_leg(leg, profiles, cycles, band_time))
         else:
-            legs.append(_transit_leg(conn, leg, target_arrival_at, lookback_hours))
+            legs.append(_transit_leg(conn, leg, target_arrival_at, lookback_hours, now))
     return legs
 
 
@@ -200,6 +227,7 @@ def _transit_leg(
     leg: RouteLeg,
     target_arrival_at: datetime,
     lookback_hours: float,
+    now: datetime,
 ) -> tuple[TransitLeg, LegInputs]:
     if (
         leg.transit_line_id is None
@@ -221,31 +249,59 @@ def _transit_leg(
     departures = load_scheduled_departures(
         conn, leg.transit_line_id, leg.board_stop_id, direction_code, window_start, target_arrival_at
     )
-    if not departures:
-        raise NoCandidateVehiclesError(leg.id, window_start, target_arrival_at)
+    snapshot = load_realtime_snapshot(conn, leg.transit_line_id, leg.board_stop_id, now)
+    if snapshot is not None:
+        kept = set(
+            timetable_outside_realtime(
+                [d.departure_at for d in departures], snapshot.observed_at, snapshot.predicted
+            )
+        )
+        departures = tuple(d for d in departures if d.departure_at in kept)
 
-    # 보정 행은 구간마다 한 번 읽고, 차량마다 그 차의 day_type·밴드로 메모리에서 고른다.
+    # 보정 행은 구간마다 한 번 읽고, 차량마다 그 차의 day_type·밴드(실시간이면 남은 시간)로 메모리에서 고른다.
     prediction_rows = load_prediction_rows(conn, leg.transit_line_id, leg.board_stop_id)
     travel_rows = load_travel_time_rows(conn, leg.transit_line_id, leg.board_stop_id, leg.alight_stop_id)
+    planned_travel_sec = float(leg.planned_travel_sec)
 
-    resolved = tuple(
+    resolved = [
         resolve_candidate(
             label=f"{departure.service_date} {departure.scheduled_time.isoformat()} KST",
             predicted_at=departure.departure_at,
             prediction_rows=prediction_rows,
             travel_rows=travel_rows,
-            planned_travel_sec=float(leg.planned_travel_sec),
+            planned_travel_sec=planned_travel_sec,
         )
         for departure in departures
-    )
+    ]
+    if snapshot is not None:
+        lead_rows = load_lead_time_rows(conn, leg.transit_line_id, leg.board_stop_id)
+        for predicted_at in snapshot.predicted:
+            if not window_start <= predicted_at <= target_arrival_at:
+                continue
+            lead_sec = (predicted_at - snapshot.observed_at).total_seconds()
+            resolved.append(
+                resolve_candidate(
+                    label=f"{predicted_at.astimezone(KST):%Y-%m-%d %H:%M:%S} KST"
+                    f" (realtime, {lead_sec / 60:.0f} min ahead)",
+                    predicted_at=predicted_at,
+                    prediction_rows=prediction_rows,
+                    travel_rows=travel_rows,
+                    planned_travel_sec=planned_travel_sec,
+                    lead_sec=lead_sec,
+                    lead_rows=lead_rows,
+                )
+            )
+    if not resolved:
+        raise NoCandidateVehiclesError(leg.id, window_start, target_arrival_at)
     transit = TransitLeg(route_leg_id=leg.id, candidates=tuple(r.candidate for r in resolved))
-    return transit, LegInputs(route_leg_id=leg.id, candidates=resolved)
+    return transit, LegInputs(route_leg_id=leg.id, candidates=tuple(resolved))
 
 
 __all__ = [
     "IncompleteLegError",
     "LegInputs",
     "NoCandidateVehiclesError",
+    "RealtimeVehicleOutOfReachError",
     "RecommendationResult",
     "compute_recommendation",
     "recommendation_row",

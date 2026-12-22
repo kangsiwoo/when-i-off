@@ -1,4 +1,6 @@
-"""`calibrate`의 입력(도보 실측·탑승 시도) 읽기와 세 보정 테이블 upsert, 그리고 recommend가 쓸 행 읽기.
+"""`calibrate`의 입력(도보 실측·탑승 시도) 읽기와 네 보정 테이블 upsert, 그리고 recommend가 쓸 행 읽기.
+
+남은 시간별 보정(`transit_lead_time_calibration`)의 입력인 폴링 기록은 `io/arrivals.py`가 읽는다.
 
 `calibrate`는 매번 **전체 데이터**로 다시 계산한다. 그래서 이번 결과에 없는 그룹의 행(입력이
 사라지거나 고쳐져 더는 나오지 않는 그룹)은 테이블 전체에서 지운다 — 다시 돌린 결과가 처음부터
@@ -24,6 +26,7 @@ from whenioff_analytics.model.calibration import (
     WalkingProfile,
     WalkSample,
 )
+from whenioff_analytics.model.lead_time import LeadTimeCalibration
 
 _WALK_SQL = """
 SELECT t.user_id, ws.route_leg_id, ws.commute_trip_id, ws.started_at, ws.avg_speed_mps
@@ -88,6 +91,22 @@ WHERE (transit_travel_time_calibration.mean_sec, transit_travel_time_calibration
 RETURNING (xmax = 0) AS inserted
 """
 
+_UPSERT_LEAD_TIME_SQL = """
+INSERT INTO transit_lead_time_calibration
+    (transit_line_id, stop_id, lead_start_sec, lead_end_sec, bias_sec, stddev_sec, sample_count)
+VALUES (%s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (transit_line_id, stop_id, lead_start_sec) DO UPDATE SET
+    lead_end_sec = EXCLUDED.lead_end_sec,
+    bias_sec = EXCLUDED.bias_sec,
+    stddev_sec = EXCLUDED.stddev_sec,
+    sample_count = EXCLUDED.sample_count,
+    updated_at = now()
+WHERE (transit_lead_time_calibration.lead_end_sec, transit_lead_time_calibration.bias_sec,
+       transit_lead_time_calibration.stddev_sec, transit_lead_time_calibration.sample_count)
+    IS DISTINCT FROM (EXCLUDED.lead_end_sec, EXCLUDED.bias_sec, EXCLUDED.stddev_sec, EXCLUDED.sample_count)
+RETURNING (xmax = 0) AS inserted
+"""
+
 # 지울 행은 "지금 있는 키 − 이번에 낸 키"다. 테이블이 작아(그룹 수 = 노선 × 정류장 × 밴드) 키를 한 번에
 # 읽어 Python에서 고른다. NULL 구간(전역 행)과 enum·TIME 비교를 SQL 배열로 넘기는 것보다 단순하다.
 _WALKING_KEYS_SQL = "SELECT id, user_id, route_leg_id FROM user_walking_profile"
@@ -99,6 +118,7 @@ _TRAVEL_KEYS_SQL = """
 SELECT id, transit_line_id, board_stop_id, alight_stop_id, day_type::text, time_band_start, time_band_end
 FROM transit_travel_time_calibration
 """
+_LEAD_TIME_KEYS_SQL = "SELECT id, transit_line_id, stop_id, lead_start_sec FROM transit_lead_time_calibration"
 
 
 # recommend용 읽기. 키의 앞부분만 걸어 그 노선·정류장(역 쌍)의 모든 day_type·밴드를 한 번에 읽는다 —
@@ -119,6 +139,11 @@ SELECT transit_line_id, board_stop_id, alight_stop_id, day_type::text, time_band
        mean_sec, stddev_sec, sample_count
 FROM transit_travel_time_calibration
 WHERE transit_line_id = %s AND board_stop_id = %s AND alight_stop_id = %s
+"""
+_LEAD_TIME_ROWS_SQL = """
+SELECT transit_line_id, stop_id, lead_start_sec, lead_end_sec, bias_sec, stddev_sec, sample_count
+FROM transit_lead_time_calibration
+WHERE transit_line_id = %s AND stop_id = %s
 """
 
 
@@ -171,6 +196,12 @@ def load_travel_time_rows(
             )
             for row in cur.fetchall()
         ]
+
+
+def load_lead_time_rows(conn: Connection, transit_line_id: int, stop_id: int) -> list[LeadTimeCalibration]:
+    with conn.cursor() as cur:
+        cur.execute(_LEAD_TIME_ROWS_SQL, (transit_line_id, stop_id))
+        return [LeadTimeCalibration(*(int(value) for value in row)) for row in cur.fetchall()]
 
 
 def load_walk_samples(conn: Connection) -> list[WalkSample]:
@@ -240,6 +271,25 @@ def save_travel_time_calibrations(conn: Connection, rows: list[TravelTimeCalibra
     ]
     return sync_rows(
         conn, _TRAVEL_KEYS_SQL, keys, _UPSERT_TRAVEL_SQL, params, "transit_travel_time_calibration"
+    )
+
+
+def save_lead_time_calibrations(conn: Connection, rows: list[LeadTimeCalibration]) -> UpsertCounts:
+    keys = {(r.transit_line_id, r.stop_id, r.lead_start_sec) for r in rows}
+    params = [
+        (
+            r.transit_line_id,
+            r.stop_id,
+            r.lead_start_sec,
+            r.lead_end_sec,
+            r.bias_sec,
+            r.stddev_sec,
+            r.sample_count,
+        )
+        for r in rows
+    ]
+    return sync_rows(
+        conn, _LEAD_TIME_KEYS_SQL, keys, _UPSERT_LEAD_TIME_SQL, params, "transit_lead_time_calibration"
     )
 
 

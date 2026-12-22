@@ -1,4 +1,4 @@
-"""보정 테이블의 행에서 recommend의 입력 분포를 고른다 (ALGORITHM 2.2·5절, #46).
+"""보정 테이블의 행에서 recommend의 입력 분포를 고른다 (ALGORITHM 2.2·5절, #46, #117).
 
 DB는 모른다 — `io/calibration.py`가 구간마다 한 번 읽어 온 행을 받아, 후보 차량마다 메모리에서
 고른다. 차량마다 KST `day_type`·30분 밴드가 달라 같은 구간에서도 쓰는 행이 다르기 때문이다.
@@ -6,8 +6,8 @@ DB는 모른다 — `io/calibration.py`가 구간마다 한 번 읽어 온 행�
 조회 순서 (샘플이 `MIN_CALIBRATION_SAMPLES` 미만이면 다음 단계로 내려간다):
 
 - 도보 속도: 구간 행 → 사용자 전역 행(`route_leg_id` NULL) → `defaults.WALKING_SPEED`
-- 예측 오차: (노선, 승차 정류장, day_type, 밴드) → 같은 노선·정류장의 모든 행을 합친(pool) 값
-  → (0, 90초)
+- 예측 오차: (노선, 승차 정류장, 남은 시간 구간) → (노선, 승차 정류장, day_type, 밴드) → 같은 노선·
+  정류장의 모든 행을 합친(pool) 값 → (0, 90초). 첫 단계는 실시간 후보만이고 시간표 후보는 둘째부터 본다
 - 차내 시간: (노선, 승차역, 하차역, day_type, 밴드) → 같은 노선·역 쌍의 모든 행을 합친 값
   → `planned_travel_sec`, σ = 평균의 15%
 
@@ -35,6 +35,7 @@ from whenioff_analytics.model.calibration import (
     band_key_of,
 )
 from whenioff_analytics.model.distributions import Normal, TimeNormal
+from whenioff_analytics.model.lead_time import LeadTimeCalibration
 from whenioff_analytics.model.recommend import VehicleCandidate
 
 MIN_CALIBRATION_SAMPLES = 5
@@ -42,6 +43,8 @@ MIN_CALIBRATION_SAMPLES = 5
 
 
 class Provenance(StrEnum):
+    LEAD_TIME = "lead-time"
+    """실시간 예측의 남은 시간 구간 행을 썼다 (예측 오차만). 표본 수는 차 대수다."""
     CALIBRATED = "calibrated"
     """가장 좁은 키의 행을 그대로 썼다 (도보: 구간 행)."""
     INHERITED = "inherited"
@@ -130,6 +133,20 @@ def resolve_prediction_error(rows: Sequence[PredictionCalibration], band: BandKe
     )
 
 
+def resolve_lead_time(rows: Sequence[LeadTimeCalibration], lead_sec: float) -> Resolved | None:
+    """`rows`는 그 (노선, 승차 정류장)의 모든 구간 행, `lead_sec`는 예측 도착 − 예측을 받은 시각.
+
+    그 구간을 지나간 차가 모자라면 `None`이다. 옆 구간은 빌리지 않는다: 차 한 대가 거의 모든 구간을 지나가
+    한 구간이 모자라면 옆 구간도 대개 모자라고, 정작 비는 것은 가장 먼 구간인데 그 옆(더 가까운 구간)의 σ는
+    늘 더 좁아서 빌리면 과신한다.
+    """
+    for row in rows:
+        if row.lead_start_sec <= lead_sec < row.lead_end_sec and row.sample_count >= MIN_CALIBRATION_SAMPLES:
+            sigma = max(float(row.stddev_sec), PREDICTION_STDDEV_FLOOR_SEC)
+            return Resolved(Normal(float(row.bias_sec), sigma), Provenance.LEAD_TIME, row.sample_count)
+    return None
+
+
 def resolve_travel_time(
     rows: Sequence[TravelTimeCalibration], band: BandKey, planned_travel_sec: float
 ) -> Resolved:
@@ -167,6 +184,8 @@ class ResolvedCandidate:
     candidate: VehicleCandidate
     prediction_error: Resolved
     travel_time: Resolved
+    lead_sec: float | None = None
+    """실시간 후보의 예측 시점에서 도착까지 남은 시간. 시간표 후보면 `None`."""
 
 
 def resolve_candidate(
@@ -176,20 +195,28 @@ def resolve_candidate(
     travel_rows: Sequence[TravelTimeCalibration],
     planned_travel_sec: float,
     holidays: frozenset[date] | None = None,
+    *,
+    lead_sec: float | None = None,
+    lead_rows: Sequence[LeadTimeCalibration] = (),
 ) -> ResolvedCandidate:
     """후보 차량 한 대의 분포를 그 차의 시각으로 고른 보정값으로 만든다.
 
     키는 calibrate가 그룹을 만든 기준과 같다 — 예측 오차는 **예측(시간표) 시각**의 KST day_type·밴드,
     차내 시간은 **실제 출발 시각**의 KST day_type·밴드. 출발 시각은 아직 모르므로 그 기댓값(예측 +
     고른 bias)을 쓴다. 자정 근처 차는 KST 날짜가 바뀌어 day_type도 바뀐다 (`band_key_of`).
+
+    `lead_sec`는 실시간 후보에만 준다. 남은 시간 구간의 보정이 있으면 예측 오차는 그것을 쓴다.
     """
-    prediction = resolve_prediction_error(prediction_rows, band_key_of(predicted_at, holidays))
+    prediction = None if lead_sec is None else resolve_lead_time(lead_rows, lead_sec)
+    if prediction is None:
+        prediction = resolve_prediction_error(prediction_rows, band_key_of(predicted_at, holidays))
     expected_departure = predicted_at + timedelta(seconds=prediction.value.mean)
     travel = resolve_travel_time(travel_rows, band_key_of(expected_departure, holidays), planned_travel_sec)
     return ResolvedCandidate(
         candidate=vehicle_candidate(label, predicted_at, prediction.value, travel.value),
         prediction_error=prediction,
         travel_time=travel,
+        lead_sec=lead_sec,
     )
 
 

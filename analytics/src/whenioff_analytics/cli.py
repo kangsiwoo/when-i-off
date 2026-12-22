@@ -15,6 +15,7 @@ from whenioff_analytics.io.arrivals import StopKey, load_polls, save_inferred_ar
 from whenioff_analytics.io.calibration import (
     load_attempt_samples,
     load_walk_samples,
+    save_lead_time_calibrations,
     save_prediction_calibrations,
     save_travel_time_calibrations,
     save_walking_profiles,
@@ -40,6 +41,7 @@ from whenioff_analytics.model.evaluation import (
     latest_recommendations,
     summarize,
 )
+from whenioff_analytics.model.lead_time import LeadSample, lead_samples, lead_time_calibrations
 from whenioff_analytics.model.lookup import Provenance, Resolved
 from whenioff_analytics.model.recommend import NoFeasibleVehicleError, WalkLeg
 from whenioff_analytics.model.targets import Skipped, plan_targets
@@ -47,6 +49,7 @@ from whenioff_analytics.model.walking import SkippedSegment, WalkingSegment, der
 from whenioff_analytics.service import (
     IncompleteLegError,
     NoCandidateVehiclesError,
+    RealtimeVehicleOutOfReachError,
     RecommendationResult,
     compute_recommendation,
     store,
@@ -96,7 +99,7 @@ def recommend(
         str | None,
         typer.Option(
             "--now",
-            help="창 판정·기본 날짜의 '지금' (ISO-8601, 타임존 없으면 KST). 테스트·backfill용",
+            help="창 판정·기본 날짜·실시간 조회의 '지금' (ISO-8601, 타임존 없으면 KST). 테스트·backfill용",
         ),
     ] = None,
     probability: Annotated[
@@ -146,6 +149,7 @@ def recommend(
 RECOMMEND_ERRORS = (
     NoFeasibleVehicleError,
     NoCandidateVehiclesError,
+    RealtimeVehicleOutOfReachError,
     IncompleteLegError,
     RouteNotFoundError,
 )
@@ -182,7 +186,7 @@ def _recommend_all(
             try:
                 with conn.transaction():
                     result = compute_recommendation(
-                        conn, plan.route.route_id, plan.target_arrival_at, probability, lookback_hours
+                        conn, plan.route.route_id, plan.target_arrival_at, probability, lookback_hours, now
                     )
                     _report(result)
                     if dry_run:
@@ -360,12 +364,23 @@ def _infer_all(
     return arrivals, skipped
 
 
+def _lead_samples(arrivals: dict[StopKey, list[InferredArrival]]) -> list[LeadSample]:
+    return [
+        sample
+        for (line_id, stop_id), found in arrivals.items()
+        for sample in lead_samples(line_id, stop_id, found)
+    ]
+
+
 @app.command()
 def calibrate(
     dry_run: Annotated[bool, typer.Option("--dry-run", help="계산만 하고 DB에 쓰지 않는다")] = False,
 ) -> None:
-    """도보 실측·탑승 시도 전체로 세 보정 테이블을 다시 계산해 upsert한다 (ALGORITHM 5절)."""
+    """도보 실측·탑승 시도·폴링 기록 전체로 네 보정 테이블을 다시 계산해 upsert한다 (ALGORITHM 5절)."""
     with connect() as conn:
+        # 추정 도착 테이블에는 어느 관측이 그 차의 것인지가 없다. 관측마다의 오차가 필요해 원본을 다시 잇는다.
+        arrivals, _ = _infer_all(load_polls(conn))
+        lead_times = lead_time_calibrations(_lead_samples(arrivals))
         walks = load_walk_samples(conn)
         attempts = load_attempt_samples(conn)
         profiles, walk_skipped = walking_profiles(walks)
@@ -387,6 +402,10 @@ def calibrate(
             f"transit_travel_time_calibration: groups {len(travel_times)}, "
             f"skipped {travel_skipped.total()}{_breakdown(travel_skipped.elements())}"
         )
+        typer.echo(
+            f"transit_lead_time_calibration: groups {len(lead_times)}, "
+            f"inferred arrivals {sum(map(len, arrivals.values()))}"
+        )
         if dry_run:
             conn.rollback()
             typer.echo("dry-run: nothing written")
@@ -395,6 +414,7 @@ def calibrate(
             ("user_walking_profile", save_walking_profiles(conn, profiles)),
             ("transit_prediction_calibration", save_prediction_calibrations(conn, predictions)),
             ("transit_travel_time_calibration", save_travel_time_calibrations(conn, travel_times)),
+            ("transit_lead_time_calibration", save_lead_time_calibrations(conn, lead_times)),
         ]
     for table, counts in results:
         typer.echo(f"{table}: {_counts(counts)}")
