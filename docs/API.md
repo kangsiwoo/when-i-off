@@ -675,6 +675,7 @@ transit_line_id,transit_stop_id,day_type,direction_code,scheduled_time
 | 상태 | Method | Path | 설명 |
 |---|---|---|---|
 | ✔ | GET | `/commute-routes/{id}/calibration` | 경로의 구간별 보정값(도보 속도·예측 오차·차내 시간)과 샘플 수 |
+| ✔ | GET | `/route-legs/{id}/arrival-accuracy` | TRANSIT 구간의 도착 수집 상태, 최근 도착, 남은 시간별 예측 오차 (#118) |
 
 샘플 수가 적으면 "아직 데이터가 부족해서 추천 신뢰도가 낮다"는 걸 UI에서 보여주기 위함.
 처음 계약은 구간·노선마다 따로 부르는 두 개(`/route-legs/{id}/walking-profile`,
@@ -719,3 +720,48 @@ transit_line_id,transit_stop_id,day_type,direction_code,scheduled_time
 - `biasSec`은 실제 − 예측(초, 양수면 늦게 옴). `meanSec`은 승차역 출발 → 하차역 도착(초)
 - **밴드 표기**: KST 벽시계 30분 `[timeBandStart, timeBandEnd)`를 `"HH:mm"` 문자열로 준다. 마지막 밴드의 끝은
   DB에 `23:59:59.999999`(`TIME`은 24:00을 못 담는다, analytics `LAST_BAND_END`)로 있지만 응답에서는 `"24:00"`이다
+
+### 도착 수집과 예측 정확도 (#118)
+
+`GET /route-legs/{id}/arrival-accuracy`
+
+버스 도착을 실제로 모으고 있는지, 도착 몇 분 전에 본 예측이 얼마나 틀렸는지를 구간 하나씩 본다. 키는 구간의
+(노선, 승차 정류장)이라 같은 정류장에서 같은 버스를 타는 구간은 같은 값을 준다. 조회 기록(`transit_arrival_polls`)은
+폴러가, 추정 도착(`transit_inferred_arrivals`)과 보정(`transit_lead_time_calibration`)은 analytics가 쓰고 이 API는
+**읽기만** 한다.
+
+```json
+{
+  "routeLegId": 2,
+  "generatedAt": "2026-10-01T00:00:00Z",
+  "realtime": true,
+  "pollingIdle": false,
+  "lastPolledAt": "2026-09-30T23:57:00Z",
+  "lastPollVehicleCount": 2,
+  "pollsLast24h": 180,
+  "recentArrivals": [
+    { "arrivedAt": "2026-09-30T23:41:30Z", "lastSeenAt": "2026-09-30T23:41:00Z", "goneAt": "2026-09-30T23:42:00Z" }
+  ],
+  "leadTimeRows": [
+    { "leadStartSec": 600, "leadEndSec": 900, "biasSec": 60, "stddevSec": 120, "sampleCount": 12,
+      "updatedAt": "2026-09-30T18:00:00Z" }
+  ]
+}
+```
+
+- 구간이 없거나 내 경로의 구간이 아니면 `404`(둘을 구분하지 않는다), WALK 구간이면 `400`. 기록이 없는 것은 오류가
+  아니다 — 빈 배열과 `pollsLast24h: 0`으로 온다
+- `realtime`은 폴러가 조회할 수 있는 구간인가다: 버스이고 노선에 실시간 API가 있으며 노선·승차 정류장의 외부 ID가 있고
+  그 노선이 승차 정류장에 선다(`transit_line_stops`).
+  `true`여도 폴링이 꺼져 있거나 경로가 비활성이면 쌓이지 않는다
+- `lastPolledAt`·`lastPollVehicleCount`는 마지막으로 **성공한** 조회다. 실패한 조회는 기록이 없다. 한 번도 없으면 두
+  키가 빠진다. `0`대는 "조회는 됐는데 오는 차가 없었다"는 뜻이다
+- 폴링은 정해진 시간대에만 돌아서 `lastPolledAt`이 몇 시간 전인 것은 정상일 수 있다. `pollingIdle`은 폴링이 켜져 있고
+  지금이 시간대 밖(시간대가 열린 뒤 조회 간격 두 번까지 포함)이면 `true`다. `false`인데 조회가 끊겼으면 멈춘 것이다 —
+  꺼진 폴링도 `false`다. 화면은 이것과 `generatedAt`과의 차이, `pollsLast24h`로 상태를 고른다
+  (desktop `src/calibration/accuracy.ts`)
+- `recentArrivals`는 새것부터 최대 20대다. TAGO가 차량 번호를 주지 않아, 차가 조회 목록에서 사라진 때로 추정한다 —
+  실제 도착은 `lastSeenAt`과 `goneAt` 사이이고 `arrivedAt`은 그 가운데 값이다
+- `leadTimeRows`는 예측을 본 때부터 도착까지 남은 시간 `[leadStartSec, leadEndSec)`별 오차이고 도착에 가까운 구간부터다.
+  `biasSec`은 실제 − 예측(초, 양수면 늦게 옴), `sampleCount`는 관측 수가 아니라 **차 대수**다. 신뢰 기준은 위
+  `calibration` 응답의 `minSamples`를 같이 쓴다

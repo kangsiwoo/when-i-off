@@ -62,6 +62,27 @@ export function useRouteCalibration(id: number) {
   });
 }
 
+/** 도착 수집 상태를 다시 받는 간격. 폴링이 1분에 한 번이라 이보다 자주 받을 이유가 없다. */
+export const ACCURACY_REFRESH_MS = 60_000;
+
+/**
+ * 버스 구간의 도착 수집 상태와 예측 정확도 (#118). 경로 아래 캐시라 구간을 바꾸면 함께 다시 받는다.
+ */
+export function useLegArrivalAccuracy(routeId: number, legId: number) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["commute-routes", routeId, "legs", legId, "arrival-accuracy"],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET("/api/v1/route-legs/{id}/arrival-accuracy", {
+          params: { path: { id: legId } },
+          signal,
+        }),
+      ),
+    refetchInterval: ACCURACY_REFRESH_MS,
+  });
+}
+
 /**
  * 추천 vs 실제 (#62). `from`·`to`는 KST 날짜(`yyyy-MM-dd`, 양끝 포함). 기간을 바꾸는 동안 앞 결과를 들고 있어
  * 차트가 깜빡이지 않는다(`isPlaceholderData`로 흐리게 표시).

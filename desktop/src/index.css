@@ -948,6 +948,11 @@ tr.low-sample td:not(:last-child) {
   color: var(--ink-3);
 }
 
+/* 첫 열이 날짜나 시간 구간인 표: 좁은 창에서도 그 값은 한 줄로 둔다 (#118) */
+.keep-first td:first-child {
+  white-space: nowrap;
+}
+
 .used-value {
   margin: var(--space-3) 0 0;
   padding-left: var(--space-4);

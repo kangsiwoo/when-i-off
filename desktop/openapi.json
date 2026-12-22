@@ -796,6 +796,28 @@
         ],
         "type": "object"
       },
+      "InferredArrivalResponse": {
+        "properties": {
+          "arrivedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "goneAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arrivedAt",
+          "goneAt",
+          "lastSeenAt"
+        ],
+        "type": "object"
+      },
       "IntersectionSyncResponse": {
         "properties": {
           "intersections": {
@@ -829,6 +851,101 @@
         "required": [
           "lat",
           "lng"
+        ],
+        "type": "object"
+      },
+      "LeadTimeCalibrationRowResponse": {
+        "properties": {
+          "biasSec": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "leadEndSec": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "leadStartSec": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sampleCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "stddevSec": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "biasSec",
+          "leadEndSec",
+          "leadStartSec",
+          "sampleCount",
+          "stddevSec",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "LegArrivalAccuracyResponse": {
+        "properties": {
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastPollVehicleCount": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lastPolledAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leadTimeRows": {
+            "items": {
+              "$ref": "#/components/schemas/LeadTimeCalibrationRowResponse"
+            },
+            "type": "array"
+          },
+          "pollingIdle": {
+            "type": "boolean"
+          },
+          "pollsLast24h": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "realtime": {
+            "type": "boolean"
+          },
+          "recentArrivals": {
+            "items": {
+              "$ref": "#/components/schemas/InferredArrivalResponse"
+            },
+            "type": "array"
+          },
+          "routeLegId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generatedAt",
+          "leadTimeRows",
+          "pollingIdle",
+          "pollsLast24h",
+          "realtime",
+          "recentArrivals",
+          "routeLegId"
         ],
         "type": "object"
       },
@@ -3703,6 +3820,37 @@
         },
         "tags": [
           "place-controller"
+        ]
+      }
+    },
+    "/api/v1/route-legs/{id}/arrival-accuracy": {
+      "get": {
+        "operationId": "arrivalAccuracy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegArrivalAccuracyResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "route-leg-controller"
         ]
       }
     },
