@@ -25,6 +25,21 @@ interface RouteLegRepository : JpaRepository<RouteLeg, Long> {
         @Param("route") route: CommuteRoute,
     ): List<RouteLeg>
 
+    /** 구간 하나를 노선·정류장과 함께. 그 사용자의 경로에 속한 구간이 아니면 null — 없는 구간과 구분하지 않는다. */
+    @Query(
+        """
+        select l from RouteLeg l
+        left join fetch l.transitLine
+        left join fetch l.boardStop
+        left join fetch l.alightStop
+        where l.id = :id and l.commuteRoute.user.id = :userId
+        """,
+    )
+    fun findWithTransitByIdAndUserId(
+        @Param("id") id: Long,
+        @Param("userId") userId: Long,
+    ): RouteLeg?
+
     @Query(
         """
         select l from RouteLeg l
