@@ -315,7 +315,7 @@ DB는 compose 안에서 서비스 이름(`postgres`)으로 붙는다. 이미지�
 | 입력 | 조회 순서 (앞 단계의 샘플이 5개 미만이면 다음으로) |
 |---|---|
 | 도보 속도 | `user_walking_profile`의 그 구간 행 → 사용자 전역 행(`route_leg_id` NULL) → 1.2 m/s ± 0.15 |
-| 도착예측 오차 | (실시간 후보만) `transit_lead_time_calibration`의 (노선, 승차 정류장, 남은 시간 구간), 표본은 차 대수 → `transit_prediction_calibration`의 (노선, 승차 정류장, day_type, 밴드) → 같은 노선·정류장의 모든 행을 합친 값 → bias 0, σ 90초 |
+| 도착예측 오차 | (실시간 후보만) `transit_lead_time_calibration`의 (노선, 승차 정류장, 남은 시간 구간), 표본은 차 대수. 모자라면 더 가까운 구간(σ가 다음 단계보다 넓을 때만) → `transit_prediction_calibration`의 (노선, 승차 정류장, day_type, 밴드) → 같은 노선·정류장의 모든 행을 합친 값 → bias 0, σ 90초 |
 | 차내 이동시간 | `transit_travel_time_calibration`의 (노선, 승차역, 하차역, day_type, 밴드) → 같은 노선·역 쌍의 모든 행을 합친 값 → `route_legs.planned_travel_sec`, σ = 평균의 15% |
 | 신호 대기 | `traffic_signal_cycles`, 행이 없으면 C=120초 / R=90초 (`PUBLIC_API` 행이 쌓이면 그 값) |
 | 후보 차량 | 2분 안의 최근 조회가 준 차들(`transit_arrival_observations`) + 그 목록이 아직 못 보는 시각의 `transit_schedules` (`model/candidates.py`) |
@@ -352,7 +352,8 @@ DB는 compose 안에서 서비스 이름(`postgres`)으로 붙는다. 이미지�
   후보에 섞는 것보다 낫다.
 
 - **시간표 없는 버스는 보이는 차만 후보다**: 목록에는 30~40분 안에 올 차만 있어, 목표가 멀면 추천이 필요보다
-  이르게 나왔다가 10분마다 다시 계산하며 뒤로 밀린다. 고른 실시간 차를 타려면 이미 나갔어야 하는 결과는 적재하지
+  이르게 나왔다가 뒤차가 보이면 뒤로 밀린다. iPhone 출발 알림은 하루 한 번이라 이른 쪽으로 먼저 울릴 수
+  있다(`docs/ALGORITHM.md` 2.2절). 고른 실시간 차를 타려면 이미 나갔어야 하는 결과는 적재하지
   않는다(`RealtimeVehicleOutOfReachError`) — 앞서 낸 추천이 그대로 남는다
 
 문서와 다르게 한(또는 문서가 정하지 않은) 것:
