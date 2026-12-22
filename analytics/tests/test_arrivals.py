@@ -169,6 +169,26 @@ def test_when_a_bunched_pair_shrinks_the_front_vehicle_is_the_one_gone() -> None
     assert match_vehicles(before, [bus(1, 80)], now=at(60)) == [1]
 
 
+def test_a_vehicle_that_already_arrived_does_not_take_over_the_one_behind_it() -> None:
+    """앞차(예정 170초)는 일찍 와서 60초 조회에 없다. 뒤차의 예정이 130 → 190초로 밀리면 떠난 앞차의 예정에 더
+    가깝다. 뒤차를 앞차로 이으면 뒤차가 90초에 도착한 것이 된다."""
+    polls = [poll(0, bus(1, 170), bus(2, 180)), poll(60, bus(1, 130)), poll(120, bus(1, 190)), poll(180)]
+    arrivals, skipped = infer_arrivals(polls)
+    assert [(a.last_seen_at, a.gone_at, len(a.track)) for a in arrivals] == [
+        (at(0), at(60), 1),
+        (at(120), at(180), 3),
+    ]
+    assert not skipped
+
+
+def test_many_visible_vehicles_do_not_blow_up() -> None:
+    """2분 간격으로 40분 앞까지 보이는 노선. 모든 부분집합을 세면 조회 한 번에 수십 초가 걸린다."""
+    count = 40
+    before = [bus(1 + i, 120 * i + 50) for i in range(count)]
+    after = [bus(1 + i, 120 * i + 70) for i in range(count)]
+    assert match_vehicles(before, after, now=at(0)) == list(range(count))
+
+
 def test_matching_minimises_the_total_not_the_nearest_pair_first() -> None:
     # 가장 가까운 쌍(100→90)부터 이으면 나머지가 0→200으로 엇갈린다.
     before = [bus(3, 0), bus(3, 100)]

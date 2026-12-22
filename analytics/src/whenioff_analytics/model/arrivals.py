@@ -119,24 +119,30 @@ def match_vehicles(
       먼저 사라진 것으로 읽는다
     - 새로 보인 차: `MAX_SHIFT_SEC`. 이을 수 있으면 언제나 잇는 쪽이 싸다
 
-    제곱이라 엇갈려 잇는 것보다 순서대로 잇는 것이 늘 싸다. 한 정류장에 보이는 차는 몇 대뿐이라 정확히 푼다.
+    제곱이라 엇갈려 잇는 것보다 순서대로 잇는 것이 늘 싸다. 모든 경우를 정확히 푼다. 뒤의 차가 더는 이을 수
+    없는 `previous`는 상태에서 지우므로, `current`가 예정 시각 순이면 한꺼번에 붙어 있는 차 수만큼만 갈라진다
+    (안 지우면 2분 간격 노선에서 조회 한 번에 수십 초가 걸린다).
     """
     gone = [min(max((v.predicted_at - now).total_seconds(), 0.0), MAX_SHIFT_SEC) ** 2 for v in previous]
+    shifts = [[_shift_sec(before, after) for before in previous] for after in current]
+    # reachable[i]: current[i:] 가운데 하나라도 이을 수 있는 previous의 비트
+    reachable = [0] * (len(current) + 1)
+    for i in reversed(range(len(current))):
+        linkable = sum(1 << j for j, shift in enumerate(shifts[i]) if shift is not None)
+        reachable[i] = reachable[i + 1] | linkable
 
     @cache
     def best(index: int, used: int) -> tuple[float, tuple[int | None, ...]]:
         """`current[index:]`를 잇는 최소 비용. 사라진 차의 비용은 이은 차에서 빼는 것으로 센다."""
         if index == len(current):
             return 0.0, ()
-        rest, links = best(index + 1, used)
+        later = reachable[index + 1]
+        rest, links = best(index + 1, used & later)
         chosen: tuple[float, tuple[int | None, ...]] = (MAX_SHIFT_SEC**2 + rest, (None, *links))
-        for candidate, vehicle in enumerate(previous):
-            if used & 1 << candidate:
+        for candidate, shift in enumerate(shifts[index]):
+            if shift is None or used & 1 << candidate:
                 continue
-            shift = _shift_sec(vehicle, current[index])
-            if shift is None:
-                continue
-            rest, links = best(index + 1, used | 1 << candidate)
+            rest, links = best(index + 1, (used | 1 << candidate) & later)
             cost = shift**2 - gone[candidate] + rest
             if cost < chosen[0]:
                 chosen = (cost, (candidate, *links))
@@ -158,21 +164,29 @@ def _shift_sec(before: SeenVehicle, after: SeenVehicle) -> float | None:
 
 
 def track_vehicles(polls: Iterable[Poll]) -> list[Track]:
-    """한 (노선, 정류장)의 조회들을 차별로 잇는다. 조회와 그 안의 차는 정렬돼 있지 않아도 된다."""
+    """한 (노선, 정류장)의 조회들을 차별로 잇는다. 조회와 그 안의 차는 정렬돼 있지 않아도 된다.
+
+    바로 앞 조회에 보인 차부터 잇고, 남은 관측만 그보다 전에 사라진 차와 잇는다. 한꺼번에 견주면 방금 도착한
+    앞차가 예정 시각이 더 가깝다는 이유로 뒤차의 관측을 가져가, 아직 오는 중인 뒤차가 도착한 것이 된다.
+    """
     finished: list[list[Sighting]] = []
     active: list[list[Sighting]] = []
+    previous_at: datetime | None = None
     for poll in sorted(polls, key=lambda p: p.polled_at):
         oldest = poll.polled_at - timedelta(seconds=LINK_MAX_GAP_SEC)
         finished += [track for track in active if track[-1].observed_at < oldest]
         active = [track for track in active if track[-1].observed_at >= oldest]
-        vehicles = sorted(poll.vehicles, key=_vehicle_order)
-        links = match_vehicles([track[-1].vehicle for track in active], vehicles, poll.polled_at)
-        for vehicle, link in zip(vehicles, links, strict=True):
-            sighting = Sighting(poll.polled_at, vehicle)
-            if link is None:
-                active.append([sighting])
-            else:
-                active[link].append(sighting)
+        visible = [track for track in active if track[-1].observed_at == previous_at]
+        dropped = [track for track in active if track[-1].observed_at != previous_at]
+        unlinked = sorted(poll.vehicles, key=_vehicle_order)
+        for tracks in (visible, dropped):
+            links = match_vehicles([track[-1].vehicle for track in tracks], unlinked, poll.polled_at)
+            for vehicle, link in zip(unlinked, links, strict=True):
+                if link is not None:
+                    tracks[link].append(Sighting(poll.polled_at, vehicle))
+            unlinked = [vehicle for vehicle, link in zip(unlinked, links, strict=True) if link is None]
+        active += [[Sighting(poll.polled_at, vehicle)] for vehicle in unlinked]
+        previous_at = poll.polled_at
     return sorted((tuple(track) for track in finished + active), key=_track_order)
 
 
