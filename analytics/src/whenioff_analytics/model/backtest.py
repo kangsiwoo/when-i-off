@@ -19,7 +19,7 @@ from whenioff_analytics.model.lead_time import LeadSample, LeadTimeCalibration, 
 from whenioff_analytics.model.lookup import resolve_lead_time
 
 V2_ERROR = Normal(mean=defaults.PREDICTION_BIAS_SEC, stddev=defaults.PREDICTION_STDDEV_SEC)
-"""직접 탄 기록이 없을 때 v2가 모든 후보에 쓰는 오차. v3도 구간의 차가 모자라면 여기로 내려온다."""
+"""직접 탄 기록이 없을 때 v2가 모든 후보에 쓰는 오차. v3도 배운 구간이 없으면 여기로 내려온다."""
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class ScoredSample:
     v2: Normal
     v3: Normal
     v3_learned: bool
-    """v3가 남은 시간 구간의 보정을 썼다. 거짓이면 표본이 모자라 v2와 같은 값이다."""
+    """v3가 남은 시간 구간(모자라면 더 가까운 구간)의 보정을 썼다. 거짓이면 v2와 같은 값이다."""
 
 
 @dataclass(frozen=True)

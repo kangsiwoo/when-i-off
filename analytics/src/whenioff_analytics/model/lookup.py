@@ -7,7 +7,8 @@ DB는 모른다 — `io/calibration.py`가 구간마다 한 번 읽어 온 행�
 
 - 도보 속도: 구간 행 → 사용자 전역 행(`route_leg_id` NULL) → `defaults.WALKING_SPEED`
 - 예측 오차: (노선, 승차 정류장, 남은 시간 구간) → (노선, 승차 정류장, day_type, 밴드) → 같은 노선·
-  정류장의 모든 행을 합친(pool) 값 → (0, 90초). 첫 단계는 실시간 후보만이고 시간표 후보는 둘째부터 본다
+  정류장의 모든 행을 합친(pool) 값 → (0, 90초). 첫 단계는 실시간 후보만이고 시간표 후보는 둘째부터 본다.
+  첫 단계의 구간이 모자라면 더 가까운 구간의 σ가 둘째부터의 σ보다 넓을 때만 그것을 쓴다
 - 차내 시간: (노선, 승차역, 하차역, day_type, 밴드) → 같은 노선·역 쌍의 모든 행을 합친 값
   → `planned_travel_sec`, σ = 평균의 15%
 
@@ -133,18 +134,26 @@ def resolve_prediction_error(rows: Sequence[PredictionCalibration], band: BandKe
     )
 
 
-def resolve_lead_time(rows: Sequence[LeadTimeCalibration], lead_sec: float) -> Resolved | None:
+def resolve_lead_time(
+    rows: Sequence[LeadTimeCalibration],
+    lead_sec: float,
+    next_stddev_sec: float = defaults.PREDICTION_STDDEV_SEC,
+) -> Resolved | None:
     """`rows`는 그 (노선, 승차 정류장)의 모든 구간 행, `lead_sec`는 예측 도착 − 예측을 받은 시각.
 
-    그 구간을 지나간 차가 모자라면 `None`이다. 옆 구간은 빌리지 않는다: 차 한 대가 거의 모든 구간을 지나가
-    한 구간이 모자라면 옆 구간도 대개 모자라고, 정작 비는 것은 가장 먼 구간인데 그 옆(더 가까운 구간)의 σ는
-    늘 더 좁아서 빌리면 과신한다.
+    그 구간을 지나간 차가 모자라면 더 가까운 구간 중 가장 먼 것을 보되, 그 σ가 다음 단계의 σ
+    (`next_stddev_sec`)보다 넓을 때만 쓴다. 오차는 남은 시간이 길수록 커지므로 더 가까운 구간의 σ는 이
+    예측이 적어도 그만큼은 틀린다는 뜻이다. 그보다 좁은 기본값(90초)으로 내려가면 25분 뒤 차보다 45분 뒤
+    차를 더 믿게 된다.
     """
-    for row in rows:
-        if row.lead_start_sec <= lead_sec < row.lead_end_sec and row.sample_count >= MIN_CALIBRATION_SAMPLES:
-            sigma = max(float(row.stddev_sec), PREDICTION_STDDEV_FLOOR_SEC)
-            return Resolved(Normal(float(row.bias_sec), sigma), Provenance.LEAD_TIME, row.sample_count)
-    return None
+    nearer = [r for r in rows if r.lead_start_sec <= lead_sec and r.sample_count >= MIN_CALIBRATION_SAMPLES]
+    if not nearer:
+        return None
+    row = max(nearer, key=lambda r: r.lead_start_sec)
+    sigma = max(float(row.stddev_sec), PREDICTION_STDDEV_FLOOR_SEC)
+    if lead_sec >= row.lead_end_sec and sigma <= next_stddev_sec:
+        return None
+    return Resolved(Normal(float(row.bias_sec), sigma), Provenance.LEAD_TIME, row.sample_count)
 
 
 def resolve_travel_time(
@@ -207,9 +216,9 @@ def resolve_candidate(
 
     `lead_sec`는 실시간 후보에만 준다. 남은 시간 구간의 보정이 있으면 예측 오차는 그것을 쓴다.
     """
-    prediction = None if lead_sec is None else resolve_lead_time(lead_rows, lead_sec)
-    if prediction is None:
-        prediction = resolve_prediction_error(prediction_rows, band_key_of(predicted_at, holidays))
+    prediction = resolve_prediction_error(prediction_rows, band_key_of(predicted_at, holidays))
+    if lead_sec is not None:
+        prediction = resolve_lead_time(lead_rows, lead_sec, prediction.value.stddev) or prediction
     expected_departure = predicted_at + timedelta(seconds=prediction.value.mean)
     travel = resolve_travel_time(travel_rows, band_key_of(expected_departure, holidays), planned_travel_sec)
     return ResolvedCandidate(

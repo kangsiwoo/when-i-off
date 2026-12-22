@@ -188,12 +188,12 @@ def test_a_bus_without_a_timetable_is_recommended_from_the_realtime_list(world: 
     assert early == pytest.approx(1.645 * 170, abs=1)
 
 
-def test_a_thin_band_and_timetable_vehicles_use_the_default(world: dict[str, Any]) -> None:
+def test_a_thin_band_uses_the_nearer_one_and_timetable_vehicles_the_default(world: dict[str, Any]) -> None:
     world["snapshot"] = RealtimeSnapshot(OBSERVED, (hm("07:46"), hm("08:12")))
     result = recommend()
     used = result.candidate_inputs(1, result.recommendation.chosen[0].candidate)
-    assert used.lead_sec == 32 * 60  # 1500~2400초 구간은 3대뿐이다
-    assert used.prediction_error.provenance is Provenance.DEFAULT
+    assert used.lead_sec == 32 * 60  # 1500~2400초 구간은 3대뿐이라 900~1500초의 σ를 쓴다
+    assert (used.prediction_error.value.stddev, used.prediction_error.sample_count) == (170.0, 9)
 
     # 아직 목록에 없는 08:25 시간표 차가 더 늦게 나가도 되는 답이다.
     world["timetable"] = [hm("07:45"), hm("08:10"), hm("08:25")]
@@ -201,6 +201,7 @@ def test_a_thin_band_and_timetable_vehicles_use_the_default(world: dict[str, Any
     chosen = later.recommendation.chosen[0].candidate
     assert chosen.board.mean_at == hm("08:25")
     assert later.candidate_inputs(1, chosen).lead_sec is None
+    assert later.candidate_inputs(1, chosen).prediction_error.provenance is Provenance.DEFAULT
     scheduled = [c.candidate.board.mean_at for c in later.inputs[0].candidates if c.lead_sec is None]
     assert scheduled == [hm("08:25")]  # 07:45와 08:10은 실시간으로 보이는 두 차다
 

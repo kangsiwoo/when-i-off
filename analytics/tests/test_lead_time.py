@@ -121,8 +121,19 @@ def test_lead_band_is_used_from_the_minimum_number_of_vehicles() -> None:
 
 
 @pytest.mark.parametrize(("lead", "found"), [(239.9, False), (240, True), (479.9, True), (480, False)])
-def test_neighbouring_bands_are_not_borrowed(lead: float, found: bool) -> None:
+def test_a_narrower_neighbouring_band_is_not_borrowed(lead: float, found: bool) -> None:
     assert (resolve_lead_time([row(50)], lead) is not None) is found
+
+
+@pytest.mark.parametrize("lead", [1500, 2300, 4000])
+def test_a_thin_far_band_is_not_trusted_more_than_the_nearer_one(lead: float) -> None:
+    """더 먼 예측이 더 정확할 수는 없다. 기본 σ 90초로 내려가면 가까운 구간(170초)보다 좁아진다."""
+    rows = [row(50), row(8, (900, 1500), -60, 170), row(1, (1500, 2400), -228, 90)]
+    found = resolve_lead_time(rows, lead)
+    assert found is not None
+    assert (found.value, found.sample_count) == (Normal(-60.0, 170.0), 8)
+    # 다음 단계(탄 기록)의 σ가 이미 더 넓으면 그쪽을 쓴다.
+    assert resolve_lead_time(rows, lead, next_stddev_sec=200.0) is None
 
 
 WEEKDAY_0800 = BandKey(DayType.WEEKDAY, time(8, 0), time(8, 30))
