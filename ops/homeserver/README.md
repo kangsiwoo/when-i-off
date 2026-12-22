@@ -70,3 +70,21 @@ systemctl --user list-timers 'wio-*'
 - **SSH 터널**(설정 없음): `ssh -L 8090:127.0.0.1:8090 $WIO_DEPLOY_HOST` 뒤 <http://localhost:8090>
 - **VPN**(Tailscale 등): 내 기기에서만 보인다. iOS 앱은 LAN이 아니면 https만 허용한다.
 - **공개 도메인 + TLS 프록시**: `127.0.0.1:8090`으로 넘긴다. 주소를 아는 누구나 로그인 화면까지는 온다.
+
+  앞단이 Caddy라면 아래 블록이면 된다. 인증서는 Caddy가 받는다. 프록시 오류 로그에는 요청 헤더가 실리므로, 전역
+  블록에서 토큰을 뺀다.
+
+  ```caddyfile
+  {
+  	log default {
+  		format filter {
+  			request>headers>X-Api-Token delete
+  		}
+  	}
+  }
+
+  app.example.com {
+  	header Strict-Transport-Security "max-age=31536000"
+  	reverse_proxy 127.0.0.1:8090
+  }
+  ```
