@@ -200,15 +200,22 @@ struct RecordingSessionTests {
             .client(token: "t", transport: transport)
     }
 
+    static let latestPath = "GET /api/v1/commute-routes/1/recommendation/latest"
+
+    /// 2026-09-28 09:00 도착 추천. 출발 시각은 UTC로 준다.
+    func recommendation(leave: String) -> HTTPResponse {
+        FakeTransport.json(
+            200,
+            #"{"recommendedLeaveHomeAt":"\#(leave)","targetArrivalAt":"2026-09-28T00:00:00Z","#
+                + #""catchProbability":0.91,"bufferSeconds":120,"modelVersion":"v2","#
+                + #""computedAt":"2026-09-27T20:00:00Z"}"#)
+    }
+
     /// 2026-09-28 08:00 출발, 09:00 도착 추천.
     func recommending() -> FakeTransport {
         let transport = FakeTransport()
         transport.responses = [
-            "GET /api/v1/commute-routes/1/recommendation/latest": FakeTransport.json(
-                200,
-                #"{"recommendedLeaveHomeAt":"2026-09-27T23:00:00Z","targetArrivalAt":"2026-09-28T00:00:00Z","#
-                    + #""catchProbability":0.91,"bufferSeconds":120,"modelVersion":"v2","#
-                    + #""computedAt":"2026-09-27T20:00:00Z"}"#),
+            Self.latestPath: recommendation(leave: "2026-09-27T23:00:00Z"),
             "GET /api/v1/commute-trips": FakeTransport.json(200, "[]"),
         ]
         return transport
@@ -332,5 +339,67 @@ struct RecordingSessionTests {
         clock.now = kst(7, 56)
         await session.refreshDepartureAlerts(client: client, scheduler: notifier)
         #expect(notifier.alerts.isEmpty)
+    }
+
+    /// 이르게 울린 뒤 추천이 뒤로 밀리면 바뀐 시각에 한 번 더 울린다. 첫 출발 시각이 지나도 새 추천을 계속 찾아야 하고,
+    /// 그 사이 앱이 죽었다 떠도 무엇을 알렸는지 기억해야 한다.
+    @Test func recommendationMovedLaterAfterTheAlertRangRingsAgain() async throws {
+        let first = try makeSession()
+        first.updateRoutes([Sample.toWork], names: [1: "출근"])
+        let transport = recommending()
+        let client = try #require(client(transport))
+        await first.refreshDepartureAlerts(client: client, scheduler: notifier)
+
+        notifier.alerts = [:]  // 07:55에 울렸다
+        clock.now = kst(8, 1)
+        #expect(await first.refreshDepartureAlerts(client: client, scheduler: notifier) == kst(8, 16))
+        #expect(notifier.alerts.isEmpty)
+
+        let session = try makeSession()
+        clock.now = kst(8, 16)
+        transport.responses[Self.latestPath] = recommendation(leave: "2026-09-27T23:40:00Z")
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+        let alert = try #require(notifier.alerts.values.first)
+        #expect(notifier.alerts.count == 1)
+        #expect(alert.fireAt == kst(8, 35))
+        #expect(alert.body.hasPrefix("출발 시각이 늦춰졌어요: 08:00 → 08:40"))
+
+        // 정정 알림을 기다리는 중에 나서면 그것도 지운다.
+        session.handle(.regionExited(region(.origin(routeId: 1), session), at: kst(8, 20)))
+        #expect(notifier.alerts.isEmpty)
+    }
+
+    /// 추천을 받아 오는 몇 초 사이에 알림이 울렸다. 조회 전에 읽은 "예약돼 있음"을 믿으면 1분 차이로 또 울린다.
+    @Test func alertThatRingsDuringTheRefreshIsNotScheduledAgain() async throws {
+        let session = try makeSession()
+        session.updateRoutes([Sample.toWork], names: [1: "출근"])
+        let transport = recommending()
+        let client = try #require(client(transport))
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+        let scheduled = notifier.alerts
+
+        clock.now = kst(7, 54, 58)
+        transport.responses[Self.latestPath] = recommendation(leave: "2026-09-27T23:01:00Z")
+        transport.onSend = { [clock] in clock.now = clock.now.addingTimeInterval(2) }
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+        #expect(notifier.alerts == scheduled)
+    }
+
+    /// 알림이 말한 출발 시각을 저장하기 전 버전의 파일. 읽지 못하면 진행 중인 기록까지 옆으로 치워진다.
+    @Test func stateSavedByThePreviousVersionStillLoads() async throws {
+        let session = try makeSession()
+        session.updateRoutes([Sample.toWork], names: [1: "출근"])
+        let client = try #require(client(recommending()))
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+
+        let url = directory.appendingPathComponent("recording.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        #expect(json.removeValue(forKey: "departureAlertLeaveAt") != nil)
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+
+        let updated = try makeSession()
+        #expect(AppPaths.unreadableFiles(in: directory).isEmpty)
+        #expect(updated.snapshot.routes == [Sample.toWork])
+        #expect(updated.snapshot.departureAlerts == ["wio.departure.1.2026-09-28": kst(7, 55)])
     }
 }

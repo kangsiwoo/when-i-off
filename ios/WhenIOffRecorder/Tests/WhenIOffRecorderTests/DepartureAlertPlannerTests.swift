@@ -19,13 +19,14 @@ struct DepartureAlertPlannerTests {
         _ advice: DepartureAdvice?,
         pending: LocalAlert? = nil,
         delivered: Set<String> = [],
+        toldLeaveAt: [String: Date] = [:],
         alreadyLeft: Bool = false,
         coldStart: Bool = false,
         now: Date
     ) -> DepartureAlertPlan {
         planner.plan(
-            advice: advice, pending: pending, delivered: delivered, alreadyLeft: alreadyLeft, isColdStart: coldStart,
-            now: now)
+            advice: advice, pending: pending, delivered: delivered, toldLeaveAt: toldLeaveAt, alreadyLeft: alreadyLeft,
+            isColdStart: coldStart, now: now)
     }
 
     @Test func schedulesFiveMinutesBeforeTheRecommendedDeparture() throws {
@@ -80,6 +81,66 @@ struct DepartureAlertPlannerTests {
         #expect(plan(advice(), delivered: [id], now: kst(7, 56)).isEmpty)
     }
 
+    /// 08:00에 나가라고 이미 울렸는데(시간표 없는 버스는 보이는 차만 후보라 이르게 나온다) 뒤차가 보여 08:40으로 밀렸다.
+    /// 바뀐 시각에 한 번 더 울리고, 늦춰졌다고 말한다.
+    @Test func ringsAgainWhenTheDepartureMovesLaterAfterTheAlertRang() throws {
+        let told = [id: kst(8, 0)]
+        let result = plan(advice(leave: kst(8, 40)), delivered: [id], toldLeaveAt: told, now: kst(8, 5))
+        let alert = try #require(result.schedule)
+        #expect(result.cancel.isEmpty)
+        #expect(alert.identifier == "\(id).2")
+        #expect(alert.fireAt == kst(8, 35))
+        #expect(alert.title == "지금 나가세요 (성공 확률 91%)")
+        #expect(alert.body == "출발 시각이 늦춰졌어요: 08:00 → 08:40 · 09:00 도착 목표")
+
+        // 울리기 전에 또 밀리면 마지막 시각에만 울린다.
+        let again = plan(
+            advice(leave: kst(8, 50)), pending: alert, delivered: [id], toldLeaveAt: told, now: kst(8, 20))
+        #expect(again.cancel.isEmpty)
+        #expect(again.schedule?.identifier == "\(id).2")
+        #expect(again.schedule?.fireAt == kst(8, 45))
+        // 알린 시각 근처로 되돌아오면 정정할 것이 없다.
+        #expect(
+            plan(advice(leave: kst(8, 9)), pending: alert, delivered: [id], toldLeaveAt: told, now: kst(8, 5))
+                == DepartureAlertPlan(cancel: ["\(id).2"]))
+    }
+
+    /// 첫 알림이 울리기 전에 밀린 것을 알았으면 바뀐 시각에만, 보통 문구로 울린다.
+    @Test func shiftKnownBeforeTheFirstAlertRingsOnlyOnce() throws {
+        let first = try #require(plan(advice(), now: kst(7, 0)).schedule)
+        let moved = plan(advice(leave: kst(8, 40)), pending: first, now: kst(7, 30))
+        #expect(moved.cancel.isEmpty)
+        #expect(moved.schedule?.identifier == id)
+        #expect(moved.schedule?.fireAt == kst(8, 35))
+        #expect(moved.schedule?.body == "08:40 출발 권장 · 09:00 도착 목표")
+    }
+
+    @Test func doesNotRingAgainForSmallEarlierOrPastTimesOrAfterLeaving() {
+        let told = [id: kst(8, 0)]
+        func again(_ leave: Date, left: Bool = false, now: Date = kst(7, 56)) -> DepartureAlertPlan {
+            plan(advice(leave: leave), delivered: [id], toldLeaveAt: told, alreadyLeft: left, now: now)
+        }
+        #expect(again(kst(8, 9, 59)).isEmpty)
+        #expect(!again(kst(8, 10)).isEmpty)
+        #expect(again(kst(7, 58)).isEmpty)
+        #expect(again(kst(8, 40), now: kst(8, 40)).isEmpty)
+        #expect(again(kst(8, 40), left: true).isEmpty)
+        // 앞 버전에서 울린 알림은 무슨 시각을 말했는지 모른다. 다시 울리지 않는다.
+        #expect(plan(advice(leave: kst(8, 40)), delivered: [id], now: kst(8, 5)).isEmpty)
+    }
+
+    /// 밀릴 때마다 마지막으로 알린 시각과 비교하고, 하루 세 번에서 멈춘다.
+    @Test func ringsAtMostThreeTimesADay() {
+        let ids = [id, "\(id).2", "\(id).3"]
+        let told = [ids[0]: kst(7, 20), ids[1]: kst(7, 50), ids[2]: kst(8, 10)]
+        #expect(
+            plan(advice(), delivered: Set(ids[..<2]), toldLeaveAt: told, now: kst(7, 51)).schedule?.identifier == ids[2]
+        )
+        #expect(
+            plan(advice(leave: kst(7, 55)), delivered: Set(ids[..<2]), toldLeaveAt: told, now: kst(7, 51)).isEmpty)
+        #expect(plan(advice(leave: kst(8, 40)), delivered: Set(ids), toldLeaveAt: told, now: kst(8, 11)).isEmpty)
+    }
+
     /// 다음날 추천이 오면 전날 알림(남아 있다면)을 지우고 새 날짜로 예약한다.
     @Test func nextDaysRecommendationReplacesTheOldAlert() {
         let old = LocalAlert(identifier: id, fireAt: kst(7, 55), title: "t", body: "b")
@@ -116,34 +177,50 @@ struct DepartureAlertPlannerTests {
         let scheduled = [
             "wio.departure.1.2026-09-28": kst(7, 55), "wio.departure.3.2026-09-28": kst(8, 10),
             "wio.departure.2.2026-09-28": kst(18, 0), "wio.departure.1.2026-09-29": kst(31, 55),
+            "wio.departure.1.2026-09-28.2": kst(8, 35),
         ]
         let routes = Sample.routes + [Sample.toWorkByBus]
         #expect(
             DepartureAlertPlanner.alertsToCancel(
                 leaving: Sample.toWork, at: kst(7, 40), routes: routes, scheduled: scheduled)
-                == ["wio.departure.1.2026-09-28", "wio.departure.3.2026-09-28"])
+                == ["wio.departure.1.2026-09-28", "wio.departure.1.2026-09-28.2", "wio.departure.3.2026-09-28"])
         #expect(
             DepartureAlertPlanner.alertsToCancel(
                 leaving: Sample.toWork, at: kst(8, 0), routes: routes, scheduled: scheduled)
-                == ["wio.departure.3.2026-09-28"])
+                == ["wio.departure.1.2026-09-28.2", "wio.departure.3.2026-09-28"])
     }
 
-    /// 목표 120분 전부터 15분마다, 출발 시각이 지나면 다음 날 창으로.
+    func nextRefresh(_ advice: DepartureAdvice?, left: Bool = false, now: Date) -> Date {
+        planner.nextRefreshAt(advice: advice, alreadyLeft: left, now: now)
+    }
+
+    /// 목표 120분 전부터 목표까지 15분마다, 목표가 지나면 다음 날 창으로. 출발 시각이 지나도 멈추지 않는다 — 서버는 뒤차가
+    /// 보이면 그 뒤에도 늦춰진 추천을 낸다.
     @Test func refreshSchedule() {
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(5, 0)) == kst(7, 0))
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(7, 10)) == kst(7, 25))
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(7, 50)) == kst(8, 0))
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(8, 0)) == kst(31, 0))
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(19, 0)) == kst(31, 0))
-        #expect(planner.nextRefreshAt(advice: nil, now: kst(5, 0)) == kst(6, 0))
+        #expect(nextRefresh(advice(), now: kst(5, 0)) == kst(7, 0))
+        #expect(nextRefresh(advice(), now: kst(7, 10)) == kst(7, 25))
+        #expect(nextRefresh(advice(), now: kst(7, 50)) == kst(8, 5))
+        #expect(nextRefresh(advice(), now: kst(8, 0)) == kst(8, 15))
+        #expect(nextRefresh(advice(), now: kst(8, 50)) == kst(9, 0))
+        #expect(nextRefresh(advice(), now: kst(9, 0)) == kst(31, 0))
+        #expect(nextRefresh(advice(), now: kst(19, 0)) == kst(31, 0))
+        #expect(nextRefresh(nil, now: kst(5, 0)) == kst(6, 0))
+    }
+
+    /// 나섰으면 오늘은 더 알릴 것이 없다.
+    @Test func refreshMovesToTheNextDayOnceLeft() {
+        #expect(nextRefresh(advice(), left: true, now: kst(7, 40)) == kst(31, 0))
+        #expect(nextRefresh(advice(), left: true, now: kst(8, 30)) == kst(31, 0))
+        // 어제 나선 것은 오늘 조회를 막지 않는다 (`latest`가 아직 어제 것).
+        #expect(nextRefresh(advice(), left: true, now: kst(31, 10)) == kst(31, 25))
     }
 
     /// 다음 날 창에 들어왔는데 서버가 아직 새로 계산하지 않았다(`latest`는 어제 것). 하루를 건너뛰지 않고 계속 본다.
     @Test func staleRecommendationKeepsPollingInsideTodaysWindow() {
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(31, 0)) == kst(31, 15))
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(31, 50)) == kst(32, 0))
-        // 주말처럼 추천이 없는 날은 그날 출발 시각이 지나면 또 다음 날로 넘어간다.
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(32, 0)) == kst(55, 0))
+        #expect(nextRefresh(advice(), now: kst(31, 0)) == kst(31, 15))
+        #expect(nextRefresh(advice(), now: kst(32, 50)) == kst(33, 0))
+        // 주말처럼 추천이 없는 날은 그날 목표 시각이 지나면 또 다음 날로 넘어간다.
+        #expect(nextRefresh(advice(), now: kst(33, 0)) == kst(55, 0))
     }
 }
 

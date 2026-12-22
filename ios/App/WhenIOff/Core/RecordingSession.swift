@@ -15,6 +15,9 @@ struct RecordingSnapshot: Codable, Equatable {
     /// 예약한 출발 알림과 울릴 시각. 울릴 시각이 지났으면 울린 것으로 본다 — 사용자가 지운 알림은 OS의
     /// delivered 목록에 남지 않아, 그것만 보면 같은 날 다시 울린다.
     var departureAlerts: [String: Date] = [:]
+    /// 그 알림이 말한 출발 시각. 울린 뒤에 출발이 늦춰졌는지 여기에 견준다 (창 안에서 바로 울린 알림은 울린 시각으로 되짚을 수
+    /// 없다). 이 필드가 없던 저장 파일도 읽도록 옵셔널이다.
+    var departureAlertLeaveAt: [String: Date]?
     var routesFetchedAt: Date?
 }
 
@@ -107,7 +110,10 @@ final class RecordingSession {
     private func forgetDepartureAlerts(_ identifiers: [String], cancel: ([String]) -> Void) {
         guard !identifiers.isEmpty else { return }
         cancel(identifiers)
-        for identifier in identifiers { snapshot.departureAlerts[identifier] = nil }
+        for identifier in identifiers {
+            snapshot.departureAlerts[identifier] = nil
+            snapshot.departureAlertLeaveAt?[identifier] = nil
+        }
     }
 
     private func perform(_ effects: [RecorderEffect]) {
@@ -166,7 +172,6 @@ final class RecordingSession {
         let now = clock()
         let pending = await scheduler.pendingDepartureAlerts()
         let delivered = await scheduler.deliveredNotificationIdentifiers()
-        let firedByLedger = Set(snapshot.departureAlerts.filter { $0.value <= now }.keys)
         let routes = snapshot.routes
         let retryAt = now.addingTimeInterval(alertPlanner.refreshInterval)
         var nextRefresh: Date?
@@ -198,17 +203,23 @@ final class RecordingSession {
                 nextRefresh = min(nextRefresh ?? retryAt, retryAt)
                 continue
             }
+            // 받아 오는 사이에 울렸을 수 있다. 지금 시각으로 다시 가려야 방금 울린 것을 또 예약하지 않는다.
+            let now = clock()
+            let fired = Set(snapshot.departureAlerts.filter { $0.value <= now }.keys)
             // 경로별 하나만 걸려 있다.
             let routePrefix = DepartureAlertPlanner.identifierPrefix(routeId: route.id)
-            let current = pending.first { $0.identifier.hasPrefix(routePrefix) }
+            let current = pending.first { $0.identifier.hasPrefix(routePrefix) && !fired.contains($0.identifier) }
+            let alreadyLeft =
+                advice.map {
+                    DepartureAlertPlanner.alreadyLeft(
+                        for: $0, routes: routes, serverTrips: trips, recorder: recorder.state)
+                } ?? false
             let plan = alertPlanner.plan(
                 advice: advice,
                 pending: current,
-                delivered: delivered.union(firedByLedger),
-                alreadyLeft: advice.map {
-                    DepartureAlertPlanner.alreadyLeft(
-                        for: $0, routes: routes, serverTrips: trips, recorder: recorder.state)
-                } ?? false,
+                delivered: delivered.union(fired),
+                toldLeaveAt: snapshot.departureAlertLeaveAt ?? [:],
+                alreadyLeft: alreadyLeft,
                 isColdStart: advice.map {
                     ColdStart.isColdStart(
                         $0, transitLegIds: route.transitLegs.map(\.legId),
@@ -222,12 +233,17 @@ final class RecordingSession {
             if let alert = plan.schedule {
                 await scheduler.schedule(alert)
                 snapshot.departureAlerts[alert.identifier] = alert.fireAt
+                snapshot.departureAlertLeaveAt = snapshot.departureAlertLeaveAt ?? [:]
+                snapshot.departureAlertLeaveAt?[alert.identifier] = advice?.recommendedLeaveHomeAt
             }
-            let refresh = alertPlanner.nextRefreshAt(advice: advice, now: now)
+            let refresh = alertPlanner.nextRefreshAt(advice: advice, alreadyLeft: alreadyLeft, now: now)
             nextRefresh = min(nextRefresh ?? refresh, refresh)
         }
         // 이틀 지난 기록은 정리한다 (식별자에 날짜가 있어 다시 쓰일 일이 없다).
         snapshot.departureAlerts = snapshot.departureAlerts.filter { now.timeIntervalSince($0.value) < 2 * 24 * 3600 }
+        snapshot.departureAlertLeaveAt = snapshot.departureAlertLeaveAt?.filter {
+            snapshot.departureAlerts[$0.key] != nil
+        }
         persist()
         return nextRefresh
     }
