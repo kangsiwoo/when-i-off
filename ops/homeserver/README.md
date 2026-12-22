@@ -38,9 +38,9 @@ ops/homeserver/deploy.sh status
 ## 새 버전 올리기
 
 `deploy.sh release`를 다시 돌린다. 전환 직전에 DB를 덤프하고(`backups/before-release-*`), 2분 안에 health가 뜨지
-않으면 로그를 보여 주고 직전 릴리스로 되돌린다. 릴리스는 최근 5개를 남긴다.
+않으면 로그를 보여 주고 직전 릴리스(코드와 systemd 유닛)로 되돌린다. 릴리스는 최근 5개를 남긴다.
 
-되돌리기는 **코드만** 되돌린다. 이미 적용된 마이그레이션은 그대로 남고, 옛 버전은 모르는 마이그레이션을 무시하고
+되돌려도 **DB는 그대로다.** 이미 적용된 마이그레이션은 그대로 남고, 옛 버전은 모르는 마이그레이션을 무시하고
 뜬다. 컬럼을 지우거나 뜻을 바꾸는 마이그레이션이면 위 덤프로 `restore --force`까지 해야 한다.
 
 커밋하지 않은 변경이 있으면 릴리스 이름 끝에 `-dirty`가 붙는다.
@@ -58,6 +58,8 @@ systemctl --user list-timers 'wio-*'
   (`~/when-i-off/pg/current/usr/lib/postgresql/16/bin`, `LD_LIBRARY_PATH`는 `wio-postgres.service` 참고).
 - Postgres 보안 업데이트: `deploy.sh setup`을 다시 돌리면 apt 목록의 새 16.x로 바꾸고 다시 띄운다.
   apt가 자동으로 올려 주지 않으니 가끔 돌린다.
+- 복원(`restore --force`)은 새 DB에 다 푼 뒤에 이름을 바꾼다. 실패하면 지금 DB가 그대로 남고, 성공하면 바뀌기 전
+  내용이 `backups/before-restore-*`에 남는다.
 - API 토큰은 서버의 `~/when-i-off/env`에 있다. 바꾸면 `systemctl --user restart wio-backend`.
 - 백업은 같은 디스크에 있다. 디스크 고장에 대비하려면 `backups/`를 다른 기기로도 복사한다.
 
