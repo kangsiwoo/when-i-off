@@ -4,6 +4,7 @@ import type { CommuteRouteDetail, Place, RouteCandidate, RouteCandidates } from 
 import { setToken } from "../auth/token";
 import { route } from "../test/fixtures";
 import { json, renderApp } from "../test/render";
+import { PLACE_SEARCH_DEBOUNCE_MS } from "./PlaceSearchInput";
 
 beforeEach(() => setToken("devtoken"));
 
@@ -213,6 +214,36 @@ describe("route plan: from addresses to a route", () => {
   });
 });
 
+describe("route plan: Enter in the place search box (#120)", () => {
+  it("searches at once instead of submitting the route form", async () => {
+    const { fetch } = renderApp("/routes/plan", backend());
+    const input = await screen.findByLabelText("출발");
+    fireEvent.change(input, { target: { value: "시험역" } });
+
+    // 기본 동작(폼 제출)을 막으면 fireEvent가 false를 돌려준다. jsdom은 Enter로 폼을 제출하지 않는다.
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+    await waitFor(() => expect(calls(fetch, "GET", "/api/v1/places")).toHaveLength(1), {
+      timeout: PLACE_SEARCH_DEBOUNCE_MS - 100,
+    });
+
+    // 디바운스가 끝나도 같은 검색어를 한 번 더 부르지 않는다.
+    await new Promise((r) => setTimeout(r, PLACE_SEARCH_DEBOUNCE_MS + 50));
+    expect(calls(fetch, "GET", "/api/v1/places")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("leaves the Enter that finishes a Korean composition alone", async () => {
+    const { fetch } = renderApp("/routes/plan", backend());
+    const input = await screen.findByLabelText("출발");
+    fireEvent.change(input, { target: { value: "시험여" } });
+
+    expect(fireEvent.keyDown(input, { key: "Enter", isComposing: true })).toBe(true);
+    // Safari는 조합이 끝난 뒤에 keydown을 보낸다: isComposing은 false, keyCode만 229다.
+    expect(fireEvent.keyDown(input, { key: "Enter", keyCode: 229 })).toBe(true);
+    expect(calls(fetch, "GET", "/api/v1/places")).toHaveLength(0);
+  });
+});
+
 describe("route plan: quota and errors", () => {
   it("says the Kakao key is missing on 503 and does not retry", async () => {
     const { fetch } = renderApp(
@@ -306,6 +337,12 @@ describe("route plan: quota and errors", () => {
 });
 
 describe("route plan: entry points", () => {
+  it("tells where buses are connected to realtime: the route detail, not the leg editor", async () => {
+    renderApp("/routes/plan", backend());
+
+    expect(await screen.findByText(/경로 상세의 “실시간 연결”/)).toBeInTheDocument();
+  });
+
   it("the route list links to the address flow", async () => {
     const { router } = renderApp("/", backend());
 

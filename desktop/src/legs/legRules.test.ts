@@ -199,6 +199,32 @@ describe("drafts", () => {
     expect(validateDrafts([w(), { ...t, alightStop: stop(5) }, w()])).toEqual([]);
   });
 
+  it("validateDrafts rejects a planner stop on a bus line that is not a planner line (#120)", () => {
+    const w = () => newWalk({ lat: 37.2, lng: 127.07 }, { lat: 37.21, lng: 127.08 });
+    const bus = (lineCd: string | null, boardCd: string, alightCd: string): LegDraft[] => [
+      w(),
+      {
+        ...newTransit(),
+        line: { ...line, mode: "BUS", stdgCd: lineCd },
+        boardStop: { ...stop(4, "BUS"), stdgCd: boardCd },
+        alightStop: { ...stop(5, "BUS"), stdgCd: alightCd },
+        plannedTravelSec: 600,
+      },
+      w(),
+    ];
+    const error = (which: string) =>
+      `구간 2 (대중교통): ${which} 정류장이 실시간에 이어지지 않은 정류장이라 도착 정보를 받을 수 없습니다. 근처 정류장에서 다시 고르세요.`;
+
+    expect(validateDrafts(bus("99999", "ODSAY-P2", "99999"))).toEqual([error("승차")]);
+    expect(validateDrafts(bus(null, "ODSAY", "ODSAY-P1234"))).toEqual([
+      error("승차"),
+      error("하차"),
+    ]);
+    expect(validateDrafts(bus("99999", "99999", "99999"))).toEqual([]);
+    // 아직 잇지 않은 플래너 노선은 플래너 정류장을 그대로 쓴다.
+    expect(validateDrafts(bus("ODSAY-P2", "ODSAY-P2", "ODSAY-P2"))).toEqual([]);
+  });
+
   it("moveDraft swaps neighbours and ignores out-of-range moves", () => {
     expect(moveDraft(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
     expect(moveDraft(["a", "b", "c"], 2, 1)).toEqual(["a", "b", "c"]);

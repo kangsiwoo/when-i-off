@@ -203,8 +203,9 @@ export function RoutePlanPage() {
         <SaveStatus problem={problem} error={create.error} saved={false} />
       </form>
       <p className="muted small">
-        이렇게 만든 버스·지하철 구간에는 아직 실시간 도착 정보가 연결되지 않습니다. 구간은 경로
-        편집에서 고칠 수 있습니다.
+        이렇게 만든 버스·지하철 구간에는 아직 실시간 도착 정보가 연결되지 않습니다. 버스는 만든 뒤
+        경로 상세의 “실시간 연결”로 이을 수 있습니다(TAGO가 제공하지 않는 서울 버스는 제외). 구간은
+        구간 편집에서 고칩니다.
       </p>
     </section>
   );

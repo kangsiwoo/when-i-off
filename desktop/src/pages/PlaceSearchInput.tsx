@@ -27,8 +27,12 @@ export function PlaceSearchInput({
   placeholder?: string;
 }) {
   const [text, setText] = useState(value?.name ?? "");
+  /** Enter를 누른 검색어. 지금 입력과 같으면 디바운스를 기다리지 않는다. */
+  const [entered, setEntered] = useState<string | null>(null);
   // 이미 골랐으면 검색하지 않는다.
-  const query = useDebouncedValue(value ? "" : text.trim(), PLACE_SEARCH_DEBOUNCE_MS);
+  const typed = value ? "" : text.trim();
+  const debounced = useDebouncedValue(typed, PLACE_SEARCH_DEBOUNCE_MS);
+  const query = entered === typed ? typed : debounced;
   const search = usePlaceSearch(query);
 
   return (
@@ -43,6 +47,13 @@ export function PlaceSearchInput({
           onChange={(e) => {
             setText(e.target.value);
             if (value) onChange(null);
+          }}
+          onKeyDown={(e) => {
+            // 한글 조합을 끝내는 Enter는 입력기의 것이다. Safari는 조합이 끝난 뒤에 보내서 keyCode 229로만 안다.
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            // 이 칸은 경로 폼 안에 있다. 막지 않으면 장소를 찾으려던 Enter가 폼을 제출한다.
+            e.preventDefault();
+            setEntered(typed);
           }}
         />
       </div>

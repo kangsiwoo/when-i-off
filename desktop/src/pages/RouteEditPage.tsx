@@ -1,9 +1,16 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import type { CommuteRouteDetail, SignalCrossing, TransitStop } from "../api/client";
-import { useCommuteRoute, useNearbySignals, useNearbyStops, useReplaceLegs } from "../api/queries";
+import {
+  useCommuteRoute,
+  useIsLinkingRealtime,
+  useNearbySignals,
+  useNearbyStops,
+  useReplaceLegs,
+} from "../api/queries";
 import {
   draftsFromLegs,
+  isUnlinkedStop,
   moveDraft,
   newTransit,
   newWalk,
@@ -31,13 +38,20 @@ export function RouteEditPage() {
   if (!Number.isInteger(id) || id <= 0) {
     return <p className="error">잘못된 경로 번호입니다.</p>;
   }
-  return <RouteEdit id={id} />;
+  // 초안은 그 경로의 것이다. 다른 경로로 옮기면 처음부터 다시 만든다.
+  return <RouteEdit key={id} id={id} />;
 }
 
 function RouteEdit({ id }: { id: number }) {
-  const { data, error, isPending } = useCommuteRoute(id);
-  if (isPending) return <Loading />;
-  if (error) return <ErrorMessage error={error} />;
+  const { data, error, isFetchedAfterMount } = useCommuteRoute(id);
+  const linking = useIsLinkingRealtime(id);
+  // 초안은 처음 한 번만 서버 값에서 만든다. 캐시에 남은 상세는 실시간에 잇기 전 값일 수 있고, 그걸로 만들어 저장하면
+  // 이은 노선·정류장이 되돌아간다(#120). 그래서 잇는 중이면 끝나기를, 아니면 이 화면이 다시 받은 상세를 기다린다.
+  // 한번 연 뒤에는 다른 저장(교차로 등)이나 자동 재조회로 상세가 다시 오거나 실패해도 편집 중인 값을 그대로 둔다.
+  const [started, setStarted] = useState(false);
+  if (!started && data && !error && isFetchedAfterMount && !linking) setStarted(true);
+
+  if (!data) return error ? <ErrorMessage error={error} /> : <Loading />;
   return (
     <section>
       <p>
@@ -45,8 +59,15 @@ function RouteEdit({ id }: { id: number }) {
       </p>
       <h1>{data.route.name}</h1>
       <RouteTabs id={id} />
-      {/* 초안은 처음 한 번만 서버 값에서 만든다 — 다른 저장(교차로 등)으로 상세가 다시 와도 편집 중인 값을 덮지 않는다. */}
-      <LegEditor detail={data} />
+      {started ? (
+        <LegEditor detail={data} />
+      ) : linking ? (
+        <p className="muted">실시간 연결이 끝나면 구간 편집을 엽니다…</p>
+      ) : error ? (
+        <ErrorMessage error={error} />
+      ) : (
+        <Loading />
+      )}
     </section>
   );
 }
@@ -106,11 +127,13 @@ function LegEditor({ detail }: { detail: CommuteRouteDetail }) {
 
   // --- 근처 정류장 / 교차로 ---
   const stopDraft = drafts.find((d) => d.key === stopSearch?.key);
-  const stopMode = stopDraft?.legType === "TRANSIT" ? stopDraft.line?.mode : undefined;
+  const stopLine = stopDraft?.legType === "TRANSIT" ? stopDraft.line : null;
   const nearbyStops = useNearbyStops(
     stopSearch ? { ...stopSearch.at, radiusM: STOP_RADIUS_M } : null,
-    stopMode,
+    stopLine?.mode,
   );
+  // 목록과 지도 마커가 같이 쓴다. 이 노선으로 고르면 저장할 수 없는 정류장은 보이지 않는다.
+  const stopCandidates = nearbyStops.data?.filter((s) => !isUnlinkedStop(stopLine, s));
   const signalArea = useMemo(() => {
     if (!selectedWalk?.id || !selectedWalk.start || !selectedWalk.end) return null;
     const { start, end } = selectedWalk;
@@ -300,8 +323,8 @@ function LegEditor({ detail }: { detail: CommuteRouteDetail }) {
         }
       }
     });
-    if (stopSearch && nearbyStops.data) {
-      for (const s of nearbyStops.data) {
+    if (stopSearch && stopCandidates) {
+      for (const s of stopCandidates) {
         markers.push({
           id: `cand-${s.id}`,
           position: pointOf(s)!,
@@ -430,7 +453,7 @@ function LegEditor({ detail }: { detail: CommuteRouteDetail }) {
                   updateTransit(d.key, (x) => ({ ...x, plannedTravelSec: sec }))
                 }
                 stopSearch={stopSearch?.key === d.key ? stopSearch.which : null}
-                candidates={nearbyStops.data}
+                candidates={stopCandidates}
                 candidatesPending={nearbyStops.isFetching}
                 onNearby={(which) =>
                   setStopSearch({ key: d.key, which, at: nearbyAnchor(d.key, which) })

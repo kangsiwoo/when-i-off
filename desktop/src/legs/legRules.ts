@@ -22,6 +22,7 @@ import type {
   TransitStop,
 } from "../api/client";
 import { isValidLatLng, walkDistanceM, type LatLng } from "../map/geo";
+import { isPlannerBus } from "../planner/planner";
 
 export interface WalkDraft {
   /** 화면 key. 저장된 구간은 `leg-<id>`, 새 구간은 임의 값. */
@@ -233,8 +234,16 @@ export function validateLegRequests(requests: RouteLegRequest[]): string[] {
 }
 
 /**
+ * 플래너 노선이 아닌 버스 노선에 플래너 정류장이 붙었는지 (#120). 실시간에 이은 뒤에는 같은 정류장이 플래너 행과
+ * TAGO 행으로 둘 있고 이름도 같다. 플래너 행의 ID는 TAGO에 없어서, 그 정류장으로 저장하면 도착 폴링이 오류 없이 멈춘다.
+ */
+export function isUnlinkedStop(line: TransitLine | null, stop: TransitStop | null): boolean {
+  return line?.mode === "BUS" && !isPlannerBus(line.stdgCd) && isPlannerBus(stop?.stdgCd);
+}
+
+/**
  * 초안 전체 검증: 요청 규칙 + 서버가 노선·정류장을 읽은 뒤 거는 규칙(정류장 mode = 노선 mode,
- * `applyTransit`). 초안에는 노선·정류장 객체가 있으므로 저장 전에 알 수 있다.
+ * `applyTransit`) + 화면에서만 거는 규칙([isUnlinkedStop]). 초안에는 노선·정류장 객체가 있으므로 저장 전에 알 수 있다.
  */
 export function validateDrafts(drafts: LegDraft[]): string[] {
   const errors = validateLegRequests(toLegRequests(drafts));
@@ -246,6 +255,16 @@ export function validateDrafts(drafts: LegDraft[]): string[] {
       (d.alightStop && d.alightStop.mode !== mode)
     ) {
       errors.push(`구간 ${i + 1} (대중교통): 정류장 종류가 노선(${mode})과 같아야 합니다.`);
+    }
+    for (const [label, stop] of [
+      ["승차", d.boardStop],
+      ["하차", d.alightStop],
+    ] as const) {
+      if (isUnlinkedStop(d.line, stop)) {
+        errors.push(
+          `구간 ${i + 1} (대중교통): ${label} 정류장이 실시간에 이어지지 않은 정류장이라 도착 정보를 받을 수 없습니다. 근처 정류장에서 다시 고르세요.`,
+        );
+      }
     }
   });
   return errors;
