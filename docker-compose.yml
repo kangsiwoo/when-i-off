@@ -19,6 +19,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    # backend와 같은 정책이어야 한다. 없으면 호스트가 재부팅된 뒤 DB 없이 backend만 떠서 계속 실패한다.
+    restart: unless-stopped
 
   backend:
     build:

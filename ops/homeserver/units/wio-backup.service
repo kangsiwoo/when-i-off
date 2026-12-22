@@ -1,0 +1,11 @@
+[Unit]
+Description=when-i-off DB backup (pg_dump, keep 14)
+Wants=wio-postgres.service
+After=wio-postgres.service
+
+[Service]
+Type=oneshot
+Environment=WIO_BACKUP_MODE=host WIO_BACKUP_KEEP=14 WIO_BACKUP_DIR=%h/when-i-off/backups PGHOST=%h/when-i-off/run
+Environment=LD_LIBRARY_PATH=%h/when-i-off/pg/current/usr/lib/x86_64-linux-gnu
+Environment=PATH=%h/when-i-off/pg/current/usr/lib/postgresql/16/bin:/usr/bin:/bin
+ExecStart=%h/when-i-off/current/ops/backup/pg_dump.sh
