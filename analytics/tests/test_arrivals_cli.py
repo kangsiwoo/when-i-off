@@ -1,4 +1,4 @@
-"""`derive-arrivals`의 조립 (#117). DB는 가짜다."""
+"""`derive-arrivals`·`backtest`의 조립 (#117). DB는 가짜다."""
 
 from __future__ import annotations
 
@@ -84,3 +84,26 @@ def test_dry_run_reports_without_writing(fake_db: dict[str, Any]) -> None:
 
 def test_bad_arguments_exit_2(fake_db: dict[str, Any]) -> None:
     assert runner.invoke(cli.app, ["derive-arrivals", "--from", "9/22"]).exit_code == 2
+    assert runner.invoke(cli.app, ["backtest", "-p", "0.5"]).exit_code == 2
+
+
+def test_backtest_prints_both_versions_per_band_and_overall(fake_db: dict[str, Any]) -> None:
+    fake_db["polls"] = {
+        (7, 100): [p for day in range(8) for p in trip(kst("2026-09-22 08:00") + timedelta(days=day), 120)]
+    }
+    result = runner.invoke(cli.app, ["backtest"])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert "inferred arrivals 8 on 8 days" in lines[0]
+    # 늘 2분 늦는 차: v2는 그대로 2분 틀리고(MAE 120), v3는 bias로 없앤다.
+    band = next(line.split() for line in lines if line.strip().startswith("480-900s"))
+    assert band[1:5] == ["8", "8", "+120", "120"]
+    assert band[9] == "0"
+    assert any(line.strip().startswith("overall") for line in lines)
+    assert "lower pinball loss on 8 of 8 days" in result.output
+
+
+def test_backtest_without_data_says_so(fake_db: dict[str, Any]) -> None:
+    result = runner.invoke(cli.app, ["backtest"])
+    assert result.exit_code == 0
+    assert "nothing to compare" in result.output

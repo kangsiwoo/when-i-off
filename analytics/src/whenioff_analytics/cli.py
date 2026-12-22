@@ -30,6 +30,7 @@ from whenioff_analytics.io.evaluation import (
 from whenioff_analytics.io.routes import RouteNotFoundError, load_active_route_targets
 from whenioff_analytics.io.walking import UpsertCounts, load_trip_events, save_walking_segments
 from whenioff_analytics.model.arrivals import InferredArrival, NoArrival, Poll, infer_arrivals
+from whenioff_analytics.model.backtest import Comparison, Score, by_band, by_day, compare, leave_one_day_out
 from whenioff_analytics.model.calibration import (
     prediction_calibrations,
     travel_time_calibrations,
@@ -457,6 +458,61 @@ def evaluate(
             return
         counts = save_evaluations(conn, start, end, evaluations)
     typer.echo(f"recommendation_evaluations: {_counts(counts)}")
+
+
+@app.command()
+def backtest(
+    probability: Annotated[
+        float, typer.Option("--probability", "-p", help="recommend의 구간별 목표 성공확률")
+    ] = defaults.DEFAULT_PROBABILITY,
+) -> None:
+    """쌓인 폴링 기록으로 v2(bias 0, σ 90초)와 v3를 하루씩 빼고 배우며 비교한다 (#117). DB에 쓰지 않는다."""
+    if not 0.5 < probability < 1.0:
+        _usage("--probability must be in (0.5, 1)")
+    with connect() as conn:
+        arrivals, _ = _infer_all(load_polls(conn))
+        conn.rollback()
+    scored = leave_one_day_out(_lead_samples(arrivals))
+    if not scored:
+        typer.echo("no inferred arrivals: nothing to compare")
+        return
+
+    found = [a for group in arrivals.values() for a in group]
+    days = by_day(scored)
+    typer.echo(
+        f"inferred arrivals {len(found)} on {len(days)} days, "
+        f"arrival known within ±{max((a.gone_at - a.last_seen_at).total_seconds() for a in found) / 2:.0f}s"
+    )
+    typer.echo(
+        f"p={probability}: cover = share inside the {2 * probability - 1:.0%} interval, "
+        f"early/late = pinball loss at {1 - probability:.2f}/{probability:.2f}, seconds"
+    )
+    typer.echo(f"{'':>11}{'':>19}  {'v2 (bias 0, σ 90s)':^38}  {'v3 (leave one day out)':^38}")
+    side = f"{'MAE':>6}{'cover':>7}{'width':>7}{'early':>9}{'late':>9}"
+    typer.echo(f"{'lead':>11}{'n':>5}{'learned':>8}{'mean':>6}  {side}  {side}")
+    for (start, end), group in by_band(scored):
+        typer.echo(_comparison(f"{start}-{end}s", compare(group, probability)))
+    typer.echo(_comparison("overall", compare(scored, probability)))
+    better = sum(c.v3.pinball_sec < c.v2.pinball_sec for c in (compare(g, probability) for _, g in days))
+    typer.echo(f"v3 has the lower pinball loss on {better} of {len(days)} days:")
+    for day, group in days:
+        c = compare(group, probability)
+        typer.echo(
+            f"  {day}: vehicles {c.vehicles}, pinball v2 {c.v2.pinball_sec:.1f}s, v3 {c.v3.pinball_sec:.1f}s"
+        )
+
+
+def _comparison(label: str, c: Comparison) -> str:
+    """구간 행에서 n은 차 대수다(차마다 표본 하나). overall의 n은 구간들의 표본 합이다."""
+    head = f"{label:>11}{c.samples:>5}{c.learned:>8}{c.mean_error_sec:>+6.0f}"
+    return f"{head}  {_score_columns(c.v2)}  {_score_columns(c.v3)}"
+
+
+def _score_columns(s: Score) -> str:
+    return (
+        f"{s.mae_sec:>6.0f}{s.coverage:>7.0%}{s.width_sec:>7.0f}"
+        f"{s.pinball_early_sec:>9.1f}{s.pinball_late_sec:>9.1f}"
+    )
 
 
 def _summary(summary: VersionSummary) -> str:
