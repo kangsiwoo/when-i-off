@@ -116,23 +116,59 @@ public struct DepartureAlertPlanner: Sendable {
     public var rescheduleThreshold: TimeInterval
     /// 목표 도착 이만큼 전부터 추천을 다시 조회한다.
     public var refreshWindow: TimeInterval
-    /// 조회 창 안에서의 조회 간격 (BGAppRefreshTask는 이보다 늦게 깨울 수 있다).
+    /// 조회 창 안에서, 그리고 조회에 실패했을 때의 조회 간격 (BGAppRefreshTask는 이보다 늦게 깨울 수 있다).
     public var refreshInterval: TimeInterval
+    /// 추천이 한 번도 없던 경로의 조회 간격. 언제 생길지 모르지만 배터리를 아끼려고 드물게 본다.
+    public var idleRefreshInterval: TimeInterval
 
     public init(
         leadTime: TimeInterval = 5 * 60,
         rescheduleThreshold: TimeInterval = 30,
         refreshWindow: TimeInterval = 120 * 60,
-        refreshInterval: TimeInterval = 15 * 60
+        refreshInterval: TimeInterval = 15 * 60,
+        idleRefreshInterval: TimeInterval = 60 * 60
     ) {
         self.leadTime = leadTime
         self.rescheduleThreshold = rescheduleThreshold
         self.refreshWindow = refreshWindow
         self.refreshInterval = refreshInterval
+        self.idleRefreshInterval = idleRefreshInterval
     }
 
     public static func identifier(routeId: Int64, targetArrivalAt: Date) -> String {
-        "wio.departure.\(routeId).\(LocalDate(targetArrivalAt))"
+        "\(identifierPrefix(routeId: routeId))\(LocalDate(targetArrivalAt))"
+    }
+
+    /// 한 경로의 출발 알림 식별자 접두사. 경로마다 하나만 예약돼 있다.
+    public static func identifierPrefix(routeId: Int64) -> String { "wio.departure.\(routeId)." }
+
+    /// 활성 경로의 것이 아닌 예약 — 경로를 끄거나 지웠는데 남은 알림이다.
+    public static func orphans(_ identifiers: [String], routes: [RecorderRoute]) -> [String] {
+        identifiers.filter { identifier in
+            !routes.contains { identifier.hasPrefix(identifierPrefix(routeId: $0.id)) }
+        }
+    }
+
+    /// `route`로 지금 나섰다: 같은 날 이 경로와 대안 경로에 예약돼 있던 알림. 이미 걷고 있는데 "지금 나가세요"가 울리지
+    /// 않게 지운다. `scheduled`는 식별자 → 울릴 시각.
+    public static func alertsToCancel(
+        leaving route: RecorderRoute, at now: Date, routes: [RecorderRoute], scheduled: [String: Date]
+    ) -> [String] {
+        let prefixes = alternatives(of: route.id, in: routes + [route]).map(identifierPrefix)
+        return scheduled.filter { identifier, fireAt in
+            fireAt > now && LocalDate(fireAt) == LocalDate(now) && prefixes.contains { identifier.hasPrefix($0) }
+        }.keys.sorted()
+    }
+
+    /// 같은 곳에서 같은 방향으로 가는 경로들의 id (자신 포함).
+    static func alternatives(of routeId: Int64, in routes: [RecorderRoute]) -> Set<Int64> {
+        guard let route = routes.first(where: { $0.id == routeId }) else { return [routeId] }
+        return Set(routes.filter { $0.isAlternative(to: route) }.map(\.id))
+    }
+
+    /// 대안 경로가 있으면 알림마다 어느 경로인지 써야 한다 (같은 아침에 둘이 다른 시각에 울린다).
+    public static func needsRouteName(_ routeId: Int64, in routes: [RecorderRoute]) -> Bool {
+        alternatives(of: routeId, in: routes).count > 1
     }
 
     /// - Parameters:
@@ -141,16 +177,20 @@ public struct DepartureAlertPlanner: Sendable {
     ///   - delivered: 이미 울린 알림 식별자 — 같은 날 두 번 울리지 않는다
     ///   - alreadyLeft: 오늘 이 경로의 trip이 이미 시작됐다 (이미 나섰으면 알릴 필요가 없다)
     ///   - isColdStart: ``ColdStart/isColdStart(_:transitLegIds:samplesByLeg:)``
+    ///   - routeName: 본문에 쓸 경로 이름. 헷갈릴 때만 준다 (``needsRouteName(_:in:)``)
     public func plan(
         advice: DepartureAdvice?,
         pending: LocalAlert?,
         delivered: Set<String>,
         alreadyLeft: Bool,
         isColdStart: Bool,
+        routeName: String? = nil,
         now: Date
     ) -> DepartureAlertPlan {
         let desired = advice.flatMap {
-            desiredAlert($0, delivered: delivered, alreadyLeft: alreadyLeft, isColdStart: isColdStart, now: now)
+            desiredAlert(
+                $0, delivered: delivered, alreadyLeft: alreadyLeft, isColdStart: isColdStart, routeName: routeName,
+                now: now)
         }
         guard let desired else {
             return DepartureAlertPlan(cancel: pending.map { [$0.identifier] } ?? [])
@@ -169,6 +209,7 @@ public struct DepartureAlertPlanner: Sendable {
         delivered: Set<String>,
         alreadyLeft: Bool,
         isColdStart: Bool,
+        routeName: String?,
         now: Date
     ) -> LocalAlert? {
         let identifier = Self.identifier(routeId: advice.routeId, targetArrivalAt: advice.targetArrivalAt)
@@ -179,7 +220,7 @@ public struct DepartureAlertPlanner: Sendable {
             identifier: identifier,
             fireAt: fireAt,
             title: "지금 나가세요 (성공 확률 \(Self.percent(advice.catchProbability))%)",
-            body: Self.body(advice, isColdStart: isColdStart)
+            body: (routeName.map { "\($0) · " } ?? "") + Self.body(advice, isColdStart: isColdStart)
         )
     }
 
@@ -201,26 +242,40 @@ public struct DepartureAlertPlanner: Sendable {
         return "\(pad(c.hour)):\(pad(c.minute))"
     }
 
-    /// 추천이 가리키는 날(출발 권장 시각의 KST 날짜)에 이 경로로 이미 나섰나 — ``plan(advice:pending:delivered:alreadyLeft:isColdStart:now:)``의
-    /// `alreadyLeft`. 서버 이력에 그날 trip이 있거나, 아직 올라가지 않은 로컬 기록이 그날 시작했거나 끝났다
-    /// (지하에서 나서 outbox에만 있는 trip도 센다).
-    public static func alreadyLeft(for advice: DepartureAdvice, serverTrips: [CommuteTrip], recorder: RecorderState)
-        -> Bool
-    {
+    /// 추천이 가리키는 날(출발 권장 시각의 KST 날짜)에 이 경로나 대안 경로로 이미 나섰나 —
+    /// ``plan(advice:pending:delivered:alreadyLeft:isColdStart:routeName:now:)``의 `alreadyLeft`. 서버 이력에 그날 이동한
+    /// trip이 있거나, 아직 올라가지 않은 로컬 기록이 그날 시작했거나 끝났다 (지하에서 나서 outbox에만 있는 trip도 센다).
+    ///
+    /// 서버 trip은 정류장이나 도착지에 닿은 것만 센다. 시각이 `leftHomeAt`뿐인 trip은 잠깐 나갔다 돌아와 접은 기록이다
+    /// (점심에 회사를 나섰다 들어오면 하나 생긴다) — 그것으로 저녁 알림을 끄지 않는다.
+    public static func alreadyLeft(
+        for advice: DepartureAdvice, routes: [RecorderRoute], serverTrips: [CommuteTrip], recorder: RecorderState
+    ) -> Bool {
         let day = LocalDate(advice.recommendedLeaveHomeAt)
-        if serverTrips.contains(where: { $0.routeId == advice.routeId && $0.tripDate == day }) { return true }
-        if let trip = recorder.trip, trip.route.id == advice.routeId, LocalDate(trip.key.leftHomeAt) == day {
+        let routeIds = alternatives(of: advice.routeId, in: routes)
+        let moved = serverTrips.contains {
+            routeIds.contains($0.routeId) && $0.tripDate == day
+                && ($0.arrivedDestinationAt != nil || !$0.boardingAttempts.isEmpty)
+        }
+        if moved { return true }
+        if let trip = recorder.trip, routeIds.contains(trip.route.id), LocalDate(trip.key.leftHomeAt) == day {
             return true
         }
-        return recorder.lastTripEndedAt[advice.routeId].map { LocalDate($0) == day } ?? false
+        return routeIds.contains { id in recorder.lastTripEndedAt[id].map { LocalDate($0) == day } ?? false }
     }
 
-    /// 다음에 추천을 다시 조회할 시각 (BGAppRefreshTask의 `earliestBeginDate`). 목표 120분 전부터 15분마다,
-    /// 출발 시각이 지나면 `nil`(다음 조회는 앱을 열 때).
-    public func nextRefreshAt(advice: DepartureAdvice?, now: Date) -> Date? {
-        guard let advice, now < advice.recommendedLeaveHomeAt else { return nil }
-        let windowStart = advice.targetArrivalAt.addingTimeInterval(-refreshWindow)
+    /// 다음에 추천을 다시 조회할 시각 (BGAppRefreshTask의 `earliestBeginDate`). 목표 120분 전부터 15분마다.
+    ///
+    /// 출발 시각이 지났으면 **다음 날 같은 시간대**로 넘긴다. 서버는 그날 추천을 목표 120분 전에야 계산하고(그 전의
+    /// `latest`는 지난 추천이다), 여기서 예약을 끊으면 앱을 열지 않은 다음 날 아침에는 알림이 오지 않는다. 다음 날 창에
+    /// 들어왔는데 아직 지난 추천이면 새 추천이 나올 때까지 창 안의 간격으로 다시 본다.
+    public func nextRefreshAt(advice: DepartureAdvice?, now: Date) -> Date {
+        guard let advice else { return now.addingTimeInterval(idleRefreshInterval) }
+        let day: TimeInterval = 24 * 60 * 60  // 한국은 서머타임이 없다
+        let elapsed = now.timeIntervalSince(advice.recommendedLeaveHomeAt)
+        let shift = elapsed < 0 ? 0 : ((elapsed / day).rounded(.down) + 1) * day
+        let windowStart = advice.targetArrivalAt.addingTimeInterval(shift - refreshWindow)
         if now < windowStart { return windowStart }
-        return min(now.addingTimeInterval(refreshInterval), advice.recommendedLeaveHomeAt)
+        return min(now.addingTimeInterval(refreshInterval), advice.recommendedLeaveHomeAt.addingTimeInterval(shift))
     }
 }

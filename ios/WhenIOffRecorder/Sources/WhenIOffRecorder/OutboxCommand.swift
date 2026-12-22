@@ -11,10 +11,17 @@ public struct TripKey: Codable, Sendable, Hashable, CustomStringConvertible {
 
     public init(routeId: Int64, leftHomeAt: Date) {
         self.routeId = routeId
-        self.leftHomeAt = Date(timeIntervalSince1970: (leftHomeAt.timeIntervalSince1970 * 1000).rounded() / 1000)
+        self.leftHomeAt = leftHomeAt.roundedToMillisecond
     }
 
     public var description: String { "route \(routeId) @ \(Timestamp.format(leftHomeAt))" }
+}
+
+extension Date {
+    /// 서버와 주고받는 정밀도(밀리초)로 맞춘 시각. 이미 맞춘 값에 다시 해도 같다.
+    var roundedToMillisecond: Date {
+        Date(timeIntervalSince1970: (timeIntervalSince1970 * 1000).rounded() / 1000)
+    }
 }
 
 /// outbox에 쌓이는 쓰기. **모두 서버가 멱등으로 처리한다** — 같은 명령을 몇 번 보내도 결과가 같다.

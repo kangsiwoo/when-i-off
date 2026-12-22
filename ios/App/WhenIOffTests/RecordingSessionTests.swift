@@ -72,6 +72,19 @@ struct RecordingSessionTests {
         #expect(relaunched.state.trip == nil)
     }
 
+    /// 기록 도중 죽었다가 지역 사건으로 다시 떴다. 위치 갱신은 프로세스와 함께 사라졌으니 다시 켠다.
+    @Test func relaunchDuringATripTurnsGpsBackOn() throws {
+        let session = try makeSession()
+        session.updateRoutes([Sample.toWork], names: [1: "출근"])
+        session.resume()
+        #expect(!location.updating)
+        session.handle(.regionExited(region(.origin(routeId: 1), session), at: kst(7, 30)))
+
+        location.updating = false
+        try makeSession().resume()
+        #expect(location.updating)
+    }
+
     @Test func staleCancelFromAnOldNotificationIsIgnored() throws {
         let session = try makeSession()
         session.updateRoutes([Sample.toWork], names: [1: "출근"])
@@ -158,9 +171,37 @@ struct RecordingSessionTests {
         #expect(session.outbox.summary.nextRetryAt == kst(7, 0, 5))
     }
 
-    @Test func departureAlertIsScheduledOnceAndNotRepeatedAfterItFired() async throws {
+    /// 토큰은 맞는데 서버가 잠시 401을 줬다(배포 실수). 멈춘 채로 두지 않고, 조회가 되면 다시 보낸다.
+    @Test func pausedOutboxResumesOnceTheTokenWorksAgain() async throws {
         let session = try makeSession()
         session.updateRoutes([Sample.toWork], names: [1: "출근"])
+        session.handle(.regionExited(region(.origin(routeId: 1), session), at: kst(7, 30)))
+        let transport = FakeTransport()
+        transport.responses = ["POST /api/v1/commute-trips": FakeTransport.json(401, #"{"status":401}"#)]
+        session.outbox.client = client(transport)
+        await session.outbox.flush()
+        #expect(session.outbox.summary.paused)
+        #expect(session.outbox.summary.pendingCount == 1)
+
+        transport.responses = [
+            "POST /api/v1/commute-trips": FakeTransport.json(
+                201,
+                #"{"id":31,"routeId":1,"tripDate":"2026-09-28","createdAt":"2026-09-27T22:30:01Z","#
+                    + #""boardingAttempts":[]}"#)
+        ]
+        session.outbox.resumeIfPaused()
+        await session.outbox.flush()
+        #expect(!session.outbox.summary.paused)
+        #expect(session.outbox.summary.pendingCount == 0)
+    }
+
+    func client(_ transport: FakeTransport) -> APIClient? {
+        AppConfiguration(baseURL: URL(string: "https://wio.test"), debugAPIToken: nil)
+            .client(token: "t", transport: transport)
+    }
+
+    /// 2026-09-28 08:00 출발, 09:00 도착 추천.
+    func recommending() -> FakeTransport {
         let transport = FakeTransport()
         transport.responses = [
             "GET /api/v1/commute-routes/1/recommendation/latest": FakeTransport.json(
@@ -170,9 +211,113 @@ struct RecordingSessionTests {
                     + #""computedAt":"2026-09-27T20:00:00Z"}"#),
             "GET /api/v1/commute-trips": FakeTransport.json(200, "[]"),
         ]
-        let client = try #require(
-            AppConfiguration(baseURL: URL(string: "http://wio.test"), debugAPIToken: nil)
-                .client(token: "t", transport: transport))
+        return transport
+    }
+
+    /// 알림보다 먼저 나섰으면 걷는 중에 울리지 않게 지운다. 그 기록을 취소하면(잘못 시작) 다시 예약한다.
+    @Test func leavingEarlyCancelsTheAlertAndCancellingTheTripBringsItBack() async throws {
+        let session = try makeSession()
+        session.updateRoutes([Sample.toWork], names: [1: "출근"])
+        let client = try #require(client(recommending()))
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+        #expect(notifier.alerts.count == 1)
+
+        var ended = 0
+        session.onTripEnded = { ended += 1 }
+        clock.now = kst(7, 30)
+        session.handle(.regionExited(region(.origin(routeId: 1), session), at: kst(7, 30)))
+        #expect(notifier.alerts.isEmpty)
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+        #expect(notifier.alerts.isEmpty)
+        #expect(ended == 0)
+
+        session.handle(.userCancelledTrip(nil, at: kst(7, 32)))
+        #expect(ended == 1)
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+        #expect(notifier.alerts["wio.departure.1.2026-09-28"]?.fireAt == kst(7, 55))
+    }
+
+    /// 조회가 실패해도 다음 조회는 이어진다 (끊기면 앱을 열 때까지 알림이 없다). 예약은 그대로 둔다.
+    @Test func failedRefreshKeepsTheAlertAndTriesAgain() async throws {
+        let session = try makeSession()
+        session.updateRoutes([Sample.toWork], names: [1: "출근"])
+        let transport = recommending()
+        let client = try #require(client(transport))
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+
+        transport.responses["GET /api/v1/commute-routes/1/recommendation/latest"] = FakeTransport.json(
+            502, "Bad Gateway")
+        #expect(await session.refreshDepartureAlerts(client: client, scheduler: notifier) == kst(7, 15))
+        transport.responses = [:]
+        #expect(await session.refreshDepartureAlerts(client: client, scheduler: notifier) == kst(7, 15))
+        #expect(notifier.alerts.count == 1)
+    }
+
+    /// 끈 경로의 알림은 지운다.
+    @Test func alertOfADeactivatedRouteIsRemoved() async throws {
+        let session = try makeSession()
+        session.updateRoutes([Sample.toWork], names: [1: "출근"])
+        let client = try #require(client(recommending()))
+        await session.refreshDepartureAlerts(client: client, scheduler: notifier)
+        #expect(notifier.alerts.count == 1)
+
+        session.updateRoutes([], names: [:])
+        #expect(await session.refreshDepartureAlerts(client: client, scheduler: notifier) == nil)
+        #expect(notifier.alerts.isEmpty)
+    }
+
+    /// 플래너가 만든 경로(#105)를 받아 지역을 걸고, TAGO에 이은 뒤(#107) 옮겨진 정류장만 다시 건다.
+    /// 구간 id는 그대로라 기록이 이어진다.
+    @Test func plannerRouteLinkedToTagoMovesOnlyItsStops() async throws {
+        func detail(stdgCd: String, stopId: Int, lat: Double) -> String {
+            let line =
+                #"{"id":\#(stopId),"mode":"BUS","name":"9999","stdgCd":"\#(stdgCd)","externalId":"R1","#
+                + #""hasRealtimeApi":\#(stdgCd == "00001"),"createdAt":"2026-09-01T00:00:00Z"}"#
+            func stop(_ id: Int, _ name: String, _ lat: Double) -> String {
+                #"{"id":\#(id),"mode":"BUS","name":"\#(name)","lat":\#(lat),"lng":127.11,"stdgCd":"\#(stdgCd)","#
+                    + #""externalId":"S\#(id)","createdAt":"2026-09-01T00:00:00Z"}"#
+            }
+            return #"{"route":\#(route),"legs":["#
+                + #"{"id":20,"seqOrder":1,"legType":"WALK","startLat":37.199,"startLng":127.099,"endLat":37.21,"#
+                + #""endLng":127.11,"signalCrossings":[]},"#
+                + #"{"id":21,"seqOrder":2,"legType":"TRANSIT","transitLineId":\#(stopId),"boardStopId":\#(stopId),"#
+                + #""alightStopId":99,"plannedTravelSec":900,"transitLine":\#(line),"#
+                + #""boardStop":\#(stop(stopId, "가상정류장", lat)),"alightStop":\#(stop(99, "가상하차", 37.48)),"#
+                + #""signalCrossings":[]},"#
+                + #"{"id":22,"seqOrder":3,"legType":"WALK","startLat":37.48,"startLng":127.11,"endLat":37.489,"#
+                + #""endLng":127.105,"signalCrossings":[]}]}"#
+        }
+        let route =
+            #"{"id":7,"name":"평일 출근","direction":"TO_WORK","originLat":37.199,"originLng":127.099,"#
+            + #""destinationLat":37.489,"destinationLng":127.105,"isActive":true,"#
+            + #""defaultTargetArrivalTime":"09:00:00","defaultTargetDayTypes":["WEEKDAY"],"#
+            + #""createdAt":"2026-09-01T00:00:00Z"}"#
+        let session = try makeSession()
+        let transport = FakeTransport()
+        let client = try #require(client(transport))
+
+        transport.responses = [
+            "GET /api/v1/commute-routes": FakeTransport.json(200, "[\(route)]"),
+            "GET /api/v1/commute-routes/7": FakeTransport.json(
+                200, detail(stdgCd: "ODSAY-P1", stopId: 31, lat: 37.21)),
+        ]
+        var fetched = try await fetchActiveRoutes(client)
+        session.updateRoutes(fetched.routes, names: fetched.names)
+        #expect(location.started.sorted() == ["wio.a.7.21", "wio.b.7.21", "wio.d.7", "wio.o.7"])
+
+        location.started = []
+        transport.responses["GET /api/v1/commute-routes/7"] = FakeTransport.json(
+            200, detail(stdgCd: "00001", stopId: 41, lat: 37.2103))
+        fetched = try await fetchActiveRoutes(client)
+        session.updateRoutes(fetched.routes, names: fetched.names)
+        #expect(location.stopped == ["wio.b.7.21"])
+        #expect(location.started == ["wio.b.7.21"])
+    }
+
+    @Test func departureAlertIsScheduledOnceAndNotRepeatedAfterItFired() async throws {
+        let session = try makeSession()
+        session.updateRoutes([Sample.toWork], names: [1: "출근"])
+        let client = try #require(client(recommending()))
 
         let next = await session.refreshDepartureAlerts(client: client, scheduler: notifier)
         let alert = try #require(notifier.alerts["wio.departure.1.2026-09-28"])

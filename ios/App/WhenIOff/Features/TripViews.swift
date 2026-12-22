@@ -40,14 +40,14 @@ struct TripListView: View {
             error = "설정에서 API 토큰을 넣어 주세요."
             return
         }
-        do {
+        do throws(APIError) {
             let from = LocalDate(Date().addingTimeInterval(-30 * 24 * 3600))
             trips = try await client.trips(from: from).sorted {
                 ($0.leftHomeAt ?? $0.createdAt) > ($1.leftHomeAt ?? $1.createdAt)
             }
             error = nil
         } catch {
-            self.error = (error as? APIError)?.message ?? String(describing: error)
+            self.error = error.message
         }
     }
 
@@ -104,7 +104,7 @@ struct TripDetailView: View {
                 }
             }
         }
-        .navigationTitle("\(trip.tripDate)")
+        .navigationTitle(trip.tripDate.description)
         .sheet(item: $editing) { edit in
             TimeEditSheet(edit: edit) { date in
                 do {

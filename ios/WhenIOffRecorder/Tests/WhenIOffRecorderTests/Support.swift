@@ -47,6 +47,22 @@ enum Sample {
 
     static let routes = [toWork, toHome]
 
+    static let directBusLegId: Int64 = 9
+
+    /// 같은 집에서 버스로 가는 다른 출근 경로. 플래너에서 고른 출발점이라 `toWork`와 약 20m 다르다.
+    static let toWorkByBus = RecorderRoute(
+        id: 3,
+        direction: .toWork,
+        origin: Coordinate(lat: 37.1992, lng: 127.099),
+        destination: office,
+        transitLegs: [
+            RecorderTransitLeg(
+                legId: directBusLegId, mode: .bus, lineName: "9999",
+                board: StopPoint(id: 21, name: "집앞", coordinate: Coordinate(lat: 37.1965, lng: 127.1035)),
+                alight: officeBus)
+        ]
+    )
+
     static func plan(at now: Date = kst(7, 0)) -> GeofencePlan {
         GeofencePlanner().plan(routes: routes, now: now)
     }

@@ -36,6 +36,8 @@ final class RecordingSession {
     private let clock: () -> Date
     /// 상태가 바뀌었다 (화면 갱신).
     var onChange: (() -> Void)?
+    /// trip이 끝났고 저장도 했다. 앱이 다음 출발 알림을 위해 추천을 다시 조회한다 (ADR 0003 §8).
+    var onTripEnded: (() -> Void)?
     private(set) var storageError: String?
 
     init(
@@ -67,20 +69,45 @@ final class RecordingSession {
 
     var state: RecorderState { recorder.state }
 
+    /// 앱이 다시 떴을 때 한 번 부른다. 기록 도중 죽었으면 GPS는 꺼져 있다 — 위치 갱신은 프로세스와 함께 사라지고
+    /// OS가 되살려 주는 것은 지역 감시뿐이다.
+    func resume() {
+        if recorder.state.trip != nil { location.startLocationUpdates() }
+    }
+
     // MARK: 사건
 
     /// 시스템 사건 하나 (geofence, 위치, 알림 액션, 화면 버튼, tick).
     func handle(_ event: RecorderEvent) {
-        perform(recorder.handle(event))
-        persist()
-        outbox.kick()
+        handle([event])
     }
 
     func handle(_ events: [RecorderEvent]) {
         guard !events.isEmpty else { return }
-        for event in events { perform(recorder.handle(event)) }
+        let before = recorder.state.trip?.key
+        var ended = false
+        for event in events {
+            let effects = recorder.handle(event)
+            perform(effects)
+            ended = ended || effects.contains { if case .tripEnded = $0 { return true } else { return false } }
+        }
+        if let trip = recorder.state.trip, trip.key != before { cancelDepartureAlerts(leaving: trip.route) }
         persist()
         outbox.kick()
+        if ended { onTripEnded?() }
+    }
+
+    private func cancelDepartureAlerts(leaving route: RecorderRoute) {
+        let identifiers = DepartureAlertPlanner.alertsToCancel(
+            leaving: route, at: clock(), routes: snapshot.routes, scheduled: snapshot.departureAlerts)
+        forgetDepartureAlerts(identifiers) { notifier.cancel($0) }
+    }
+
+    /// 예약을 지우고 장부에서도 뺀다 — 남겨 두면 울린 것으로 보고 그날 다시 예약하지 않는다.
+    private func forgetDepartureAlerts(_ identifiers: [String], cancel: ([String]) -> Void) {
+        guard !identifiers.isEmpty else { return }
+        cancel(identifiers)
+        for identifier in identifiers { snapshot.departureAlerts[identifier] = nil }
     }
 
     private func perform(_ effects: [RecorderEffect]) {
@@ -132,58 +159,72 @@ final class RecordingSession {
 
     // MARK: 출발 알림 (ADR 0003 §8)
 
-    /// 경로마다 최신 추천을 받아 출발 알림을 맞춘다. 다음 조회 시각(BGAppRefreshTask)을 돌려준다.
-    /// 네트워크가 안 되면 그 경로의 예약은 그대로 둔다.
+    /// 경로마다 최신 추천을 받아 출발 알림을 맞춘다. 다음 조회 시각(BGAppRefreshTask)을 돌려준다 (경로가 없으면 `nil`).
+    /// 네트워크가 안 되면 예약은 그대로 두고 곧 다시 조회한다.
     @discardableResult
     func refreshDepartureAlerts(client: APIClient, scheduler: any DepartureAlertScheduling) async -> Date? {
         let now = clock()
         let pending = await scheduler.pendingDepartureAlerts()
         let delivered = await scheduler.deliveredNotificationIdentifiers()
         let firedByLedger = Set(snapshot.departureAlerts.filter { $0.value <= now }.keys)
+        let routes = snapshot.routes
+        let retryAt = now.addingTimeInterval(alertPlanner.refreshInterval)
         var nextRefresh: Date?
 
-        for route in snapshot.routes {
-            let fetched: (advice: DepartureAdvice?, trips: [CommuteTrip])
+        forgetDepartureAlerts(DepartureAlertPlanner.orphans(pending.map(\.identifier), routes: routes)) {
+            scheduler.cancel($0)
+        }
+
+        // 콜드스타트 판정(서버 표본 수가 없을 때만 구간별 샘플 5건, #86)과 "그날 이미 나섰나"에 쓴다. 대안 경로로 나선
+        // 것도 봐야 해서 경로를 가리지 않고 한 번에 받는다. 석 달이면 충분하다.
+        var trips: [CommuteTrip] = []
+        if !routes.isEmpty {
             do {
-                let recommendation = try await client.latestRecommendation(routeId: route.id)
-                // 콜드스타트 판정(서버 표본 수가 없을 때만 구간별 샘플 5건, #86)과 "그날 이미 나섰나"에 쓴다.
-                // 석 달이면 충분하다.
-                let trips = try await client.trips(
-                    routeId: route.id, from: LocalDate(now.addingTimeInterval(-90 * 24 * 3600)))
-                fetched = (DepartureAdvice(routeId: route.id, recommendation), trips)
+                trips = try await client.trips(from: LocalDate(now.addingTimeInterval(-90 * 24 * 3600)))
+            } catch {
+                persist()
+                return retryAt
+            }
+        }
+
+        for route in routes {
+            let advice: DepartureAdvice?
+            do {
+                advice = DepartureAdvice(routeId: route.id, try await client.latestRecommendation(routeId: route.id))
             } catch  where Self.isNotFound(error) {
                 // 추천이 아직 없다 — 걸려 있던 알림을 지운다.
-                fetched = (nil, [])
+                advice = nil
             } catch {
+                nextRefresh = min(nextRefresh ?? retryAt, retryAt)
                 continue
             }
-            let (advice, trips) = fetched
-            // 식별자 형식은 DepartureAlertPlanner.identifier(routeId:targetArrivalAt:) — 경로별 하나만 걸려 있다.
-            let routePrefix = "wio.departure.\(route.id)."
+            // 경로별 하나만 걸려 있다.
+            let routePrefix = DepartureAlertPlanner.identifierPrefix(routeId: route.id)
             let current = pending.first { $0.identifier.hasPrefix(routePrefix) }
             let plan = alertPlanner.plan(
                 advice: advice,
                 pending: current,
                 delivered: delivered.union(firedByLedger),
                 alreadyLeft: advice.map {
-                    DepartureAlertPlanner.alreadyLeft(for: $0, serverTrips: trips, recorder: recorder.state)
+                    DepartureAlertPlanner.alreadyLeft(
+                        for: $0, routes: routes, serverTrips: trips, recorder: recorder.state)
                 } ?? false,
                 isColdStart: advice.map {
                     ColdStart.isColdStart(
                         $0, transitLegIds: route.transitLegs.map(\.legId),
                         samplesByLeg: ColdStart.samplesByLeg(trips))
                 } ?? false,
+                routeName: DepartureAlertPlanner.needsRouteName(route.id, in: routes)
+                    ? snapshot.routeNames[route.id] : nil,
                 now: now
             )
-            scheduler.cancel(plan.cancel)
-            for identifier in plan.cancel { snapshot.departureAlerts[identifier] = nil }
+            forgetDepartureAlerts(plan.cancel) { scheduler.cancel($0) }
             if let alert = plan.schedule {
                 await scheduler.schedule(alert)
                 snapshot.departureAlerts[alert.identifier] = alert.fireAt
             }
-            if let refresh = alertPlanner.nextRefreshAt(advice: advice, now: now) {
-                nextRefresh = min(nextRefresh ?? refresh, refresh)
-            }
+            let refresh = alertPlanner.nextRefreshAt(advice: advice, now: now)
+            nextRefresh = min(nextRefresh ?? refresh, refresh)
         }
         // 이틀 지난 기록은 정리한다 (식별자에 날짜가 있어 다시 쓰일 일이 없다).
         snapshot.departureAlerts = snapshot.departureAlerts.filter { now.timeIntervalSince($0.value) < 2 * 24 * 3600 }

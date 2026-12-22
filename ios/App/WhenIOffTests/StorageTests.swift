@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 import WhenIOffKit
 import WhenIOffRecorder
 
@@ -77,5 +78,60 @@ struct AppConfigurationTests {
         store.token = "typed-in-settings"
         try config.migrateDebugToken(into: store)
         #expect(store.token == "typed-in-settings")
+    }
+}
+
+@Suite("NotificationService")
+struct NotificationTriggerTests {
+    /// 출발 5분 창 안에 들어온 추천은 "지금" 울린다. 달력 트리거로 넣으면 이미 지난 시각이라 영영 울리지 않는다.
+    @Test func dueAlertsFireImmediatelyAndFutureOnesKeepTheirTime() throws {
+        let now = Date()
+        #expect(NotificationService.trigger(for: now, now: now) == nil)
+        #expect(NotificationService.trigger(for: now.addingTimeInterval(-3), now: now) == nil)
+
+        let fireAt = now.addingTimeInterval(3600)
+        let trigger = try #require(
+            NotificationService.trigger(for: fireAt, now: now) as? UNCalendarNotificationTrigger)
+        let next = try #require(trigger.nextTriggerDate())
+        #expect(abs(next.timeIntervalSince(fireAt)) < 1)
+    }
+}
+
+/// 리다이렉트를 따라가 로그인 화면의 `200`을 받으면 기록을 보낸 것으로 착각한다.
+@Suite("NoRedirects")
+struct NoRedirectsTests {
+    /// 모든 요청을 로그인 화면으로 돌린다. 따라온 요청에는 200을 준다.
+    final class LoginProxy: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let url = request.url!
+            let login = URL(string: "https://login.test/")!
+            guard url.host != login.host else {
+                let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data("<html>".utf8))
+                client?.urlProtocolDidFinishLoading(self)
+                return
+            }
+            let response = HTTPURLResponse(
+                url: url, statusCode: 302, httpVersion: nil, headerFields: ["Location": login.absoluteString])!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: login), redirectResponse: response)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    @Test func theRedirectItselfIsTheResponse() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LoginProxy.self]
+        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+        let client = APIClient(
+            configuration: APIConfiguration(baseURL: URL(string: "https://wio.test")!, apiToken: "t"),
+            transport: URLSessionTransport(session: session))
+        await #expect(throws: APIError.http(status: 302, problem: nil, body: "")) {
+            try await client.deleteTrip(id: 1)
+        }
     }
 }

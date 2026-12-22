@@ -50,6 +50,12 @@ final class OutboxDriver {
         kick()
     }
 
+    /// 지금 토큰으로 조회가 됐다. 401·403으로 멈춰 있었다면 토큰이 아니라 서버(잘못 배포됐다가 고쳐짐)나 앞단이
+    /// 원인이었던 것이라 사람 손 없이 다시 보낸다.
+    func resumeIfPaused() {
+        if outbox.state.paused != nil { resume() }
+    }
+
     /// 네트워크가 돌아왔다: 재시도 대기를 풀고 바로 보낸다.
     func expedite() {
         record { try $0.expediteRetries() }

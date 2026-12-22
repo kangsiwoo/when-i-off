@@ -368,6 +368,87 @@ struct RecorderTests {
         #expect(arrive.commands.contains { if case .uploadGps = $0 { return true } else { return false } })
     }
 
+    // MARK: 실제 시각의 정밀도
+
+    /// 실제 `Date()`에는 밀리초 아래가 있다. trip 키를 밀리초로 반올림하면서 정류장 도착보다 늦어지면, 집 이탈을 놓친
+    /// 날의 첫 정류장 도착이 "trip 이전 시각"으로 버려지고 탑승 알림도 뜨지 않았다.
+    @Test(arguments: [0.0004, 0.0005, 0.0006, 0.9999])
+    func subMillisecondTimesKeepTheFirstStop(fraction: TimeInterval) {
+        var recorder = Sample.recorder()
+        let effects = recorder.handle(
+            .regionEntered(Sample.dongtanRegion, at: kst(7, 38).addingTimeInterval(fraction)))
+        #expect(effects.reviews == [.leftHomeApproximated])
+        #expect(effects.upserts.map(\.arrivedAtStopAt) == [recorder.state.trip?.leftHomeAt])
+        #expect(effects.prompts.map(\.attemptSeq) == [1])
+    }
+
+    // MARK: 잠깐 나갔다 온 기록
+
+    /// 접은 기록은 이동이 아니다. 뒤이어 집 이탈을 놓친 채 정류장에 와도 새 trip을 시작한다.
+    @Test func abandonedTripDoesNotCountAsACommute() {
+        var recorder = Sample.recorder()
+        _ = recorder.run([
+            .regionExited(Sample.homeRegion, at: kst(6, 31)),
+            .regionEntered(Sample.homeRegion, at: kst(6, 33)),
+            .tick(kst(7, 5)),
+        ])
+        #expect(recorder.state.trip == nil)
+        #expect(recorder.state.lastTripEndedAt.isEmpty)
+
+        let effects = recorder.handle(.regionEntered(Sample.dongtanRegion, at: kst(7, 38)))
+        #expect(effects.reviews == [.leftHomeApproximated])
+    }
+
+    // MARK: 버튼이 적용될 구간
+
+    @Test func answerableLegFollowsTheTrip() {
+        var recorder = Sample.recorder()
+        _ = recorder.handle(.regionExited(Sample.homeRegion, at: kst(7, 31)))
+        // 승차역 진입이 안 잡혀도(지하) 앱에서 첫 구간에 답할 수 있다.
+        #expect(recorder.state.trip?.answerableLegIndex == 0)
+        _ = recorder.handle(.userCaught(legId: nil, attemptSeq: nil, at: kst(7, 45), departedAt: nil))
+        #expect(recorder.state.trip?.answerableLegIndex == nil)
+        _ = recorder.handle(.regionEntered(Sample.suseoRegion, at: kst(8, 5)))
+        #expect(recorder.state.trip?.answerableLegIndex == 1)
+    }
+
+    // MARK: 같은 방향의 활성 경로가 둘
+
+    /// 집을 나설 때는 id가 작은 경로로 시작하고, 다른 경로의 첫 정류장에 들어오면 그 경로로 바꾼다.
+    @Test func enteringTheOtherRoutesFirstStopSwitchesTheTrip() throws {
+        let routes = Sample.routes + [Sample.toWorkByBus]
+        let plan = GeofencePlanner().plan(routes: routes, now: kst(7, 0))
+        var recorder = Recorder(routes: routes, plan: plan)
+        let busStop = Sample.region(.boardStop(routeId: 3, legId: Sample.directBusLegId), in: plan)
+
+        _ = recorder.handle(.regionExited(Sample.region(.origin(routeId: 1), in: plan), at: kst(7, 31)))
+        _ = recorder.handle(
+            .location(LocationSample(recordedAt: kst(7, 32), coordinate: Sample.home, accuracyM: 5)))
+        #expect(recorder.state.trip?.key == tripKey)
+
+        let effects = recorder.handle(.regionEntered(busStop, at: kst(7, 36)))
+        let key = try #require(recorder.state.trip?.key)
+        #expect(key.routeId == 3)
+        #expect(effects.contains(.discardOutbox(tripKey)))
+        #expect(effects.commands.first == .createTrip(key, tripDate: LocalDate(year: 2026, month: 9, day: 28)!))
+        #expect(effects.prompts.map(\.legId) == [Sample.directBusLegId])
+        #expect(effects.upserts.map(\.arrivedAtStopAt) == [kst(7, 36)])
+        // 앞 trip에서 아직 안 보낸 위치는 새 trip이 이어받는다.
+        #expect(recorder.state.trip?.gpsBuffer.count == 1)
+
+        // 지나가는 길이었다: 원래 경로의 정류장에 오면 되돌린다. 지운 trip과 키가 겹치지 않는다.
+        let back = recorder.handle(
+            .regionEntered(Sample.region(.boardStop(routeId: 1, legId: gtx), in: plan), at: kst(7, 40)))
+        #expect(back.contains(.dismissBoardingPrompt(legId: Sample.directBusLegId)))
+        #expect(recorder.state.trip?.route.id == 1)
+        #expect(recorder.state.trip?.key != tripKey)
+
+        // 탔다고 답한 뒤에는 바꾸지 않는다 (차가 다른 정류장 앞을 지난다).
+        _ = recorder.handle(.userCaught(legId: nil, attemptSeq: nil, at: kst(7, 45), departedAt: nil))
+        #expect(recorder.handle(.regionEntered(busStop, at: kst(7, 47))).isEmpty)
+        #expect(recorder.state.trip?.route.id == 1)
+    }
+
     // MARK: 재시작
 
     /// 앱이 기록 도중 종료돼도 상태를 저장했다가 이어서 기록한다.

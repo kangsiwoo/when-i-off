@@ -110,11 +110,25 @@ final class NotificationService: NSObject, RecordingNotifying, DepartureAlertSch
         content.body = alert.body
         content.sound = .default
         content.interruptionLevel = .timeSensitive
+        do {
+            try await center.add(
+                UNNotificationRequest(
+                    identifier: alert.identifier, content: content,
+                    trigger: Self.trigger(for: alert.fireAt, now: Date())
+                ))
+        } catch {
+            NSLog("[wio] departure alert not scheduled: %@", String(describing: error))
+        }
+    }
+
+    /// 이미 지났거나 곧인 시각은 `nil`(바로 울림). 달력 트리거는 초 단위라 "지금"을 넣으면 이미 지난 시각이 되고, 지난
+    /// 시각의 트리거는 오류 없이 영영 울리지 않는다.
+    nonisolated static func trigger(for fireAt: Date, now: Date) -> UNNotificationTrigger? {
+        guard fireAt.timeIntervalSince(now) >= 2 else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
-        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: alert.fireAt)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-        try? await center.add(UNNotificationRequest(identifier: alert.identifier, content: content, trigger: trigger))
+        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireAt)
+        return UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
     }
 
     func cancel(_ identifiers: [String]) {
@@ -132,15 +146,20 @@ final class NotificationService: NSObject, RecordingNotifying, DepartureAlertSch
 extension NotificationService: UNUserNotificationCenterDelegate {
     /// 앱이 앞에 있어도 배너를 띄운다 (정류장에서 앱을 보고 있을 수 있다).
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
     }
 
     /// 알림 액션 → 사건. 시각은 누른 시각이다.
+    ///
+    /// `async` 판을 쓰지 않는다 — 완료를 메인이 아닌 스레드에서 알려 UIKit이 "Call must be made on main thread"로 앱을
+    /// 죽일 수 있다. 사건 처리와 완료를 모두 메인에서 한다. 전송은 outbox가 따로 시간을 받아 끝낸다.
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let now = Date()
         let info = response.notification.request.content.userInfo
         let legId = (info["legId"] as? NSNumber)?.int64Value
@@ -163,7 +182,9 @@ extension NotificationService: UNUserNotificationCenterDelegate {
         default:
             event = nil
         }
-        guard let event else { return }
-        await MainActor.run { onEvents?([event]) }
+        DispatchQueue.main.async {
+            if let event { self.onEvents?([event]) }
+            completionHandler()
+        }
     }
 }

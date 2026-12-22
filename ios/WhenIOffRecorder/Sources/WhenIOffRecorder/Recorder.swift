@@ -150,11 +150,24 @@ public struct ActiveTrip: Codable, Sendable, Equatable {
     public var gpsBuffer: [GpsPoint] = []
 
     var anyLegStarted: Bool { legs.contains { $0.phase != .notStarted } }
+
+    /// 아직 아무 차도 타거나 놓치지 않았다 (첫 구간을 기다리는 중까지).
+    var beforeFirstAnswer: Bool {
+        legs.allSatisfy { ($0.phase == .notStarted || $0.phase == .waiting) && $0.attemptSeq == 1 }
+    }
+
+    /// 탔음/놓쳤음이 적용될 구간. 기다리는 구간이 먼저고, 없으면(승차 정류장 진입이 안 잡혔다) 아직 시작하지 않은 첫
+    /// 구간이다. 타고 있는 구간이 있으면 `nil` — 같은 버튼을 두 번 누른 것이다. 화면도 이 값으로 버튼을 띄운다.
+    public var answerableLegIndex: Int? {
+        if let waiting = legs.firstIndex(where: { $0.phase == .waiting }) { return waiting }
+        if legs.contains(where: { $0.phase == .riding }) { return nil }
+        return legs.firstIndex { $0.phase == .notStarted }
+    }
 }
 
 public struct RecorderState: Codable, Sendable, Equatable {
     public var trip: ActiveTrip?
-    /// 경로별 마지막 trip 종료 시각.
+    /// 경로별 마지막 trip 종료 시각. 집으로 돌아와 접은 기록(``ReviewNote/Kind/tripAbandoned``)은 이동이 아니라 넣지 않는다.
     public var lastTripEndedAt: [Int64: Date] = [:]
 
     public init() {}
@@ -199,18 +212,23 @@ public struct Recorder: Sendable {
         self.plan = plan
     }
 
+    /// 사건 시각은 들어올 때 밀리초로 맞춘다. 실제 `Date()`에는 밀리초 아래가 있는데 trip 키는 밀리초로 반올림하므로,
+    /// 맞추지 않으면 같은 사건에서 만든 `leftHomeAt`이 정류장 도착보다 늦어져 범위 검사(#37)에 걸린다.
     public mutating func handle(_ event: RecorderEvent) -> [RecorderEffect] {
         var effects: [RecorderEffect] = []
         switch event {
         case .regionExited(let identifier, let at):
-            regionExited(plan.roles(for: identifier), at: at, &effects)
+            regionExited(plan.roles(for: identifier), at: at.roundedToMillisecond, &effects)
         case .regionEntered(let identifier, let at):
-            regionEntered(plan.roles(for: identifier), at: at, &effects)
+            regionEntered(plan.roles(for: identifier), at: at.roundedToMillisecond, &effects)
         case .userCaught(let legId, let attemptSeq, let at, let departedAt):
-            userAnswered(legId: legId, attemptSeq: attemptSeq, departedAt: departedAt ?? at, missed: nil, &effects)
+            userAnswered(
+                legId: legId, attemptSeq: attemptSeq, departedAt: (departedAt ?? at).roundedToMillisecond, missed: nil,
+                &effects)
         case .userMissed(let legId, let attemptSeq, let at, let departedAt, let notes):
             userAnswered(
-                legId: legId, attemptSeq: attemptSeq, departedAt: departedAt ?? at, missed: notes ?? "", &effects)
+                legId: legId, attemptSeq: attemptSeq, departedAt: (departedAt ?? at).roundedToMillisecond,
+                missed: notes ?? "", &effects)
         case .userCancelledTrip(let key, _):
             if key == nil || key == state.trip?.key { cancelTrip(&effects) }
         case .location(let sample):
@@ -246,7 +264,11 @@ public struct Recorder: Sendable {
     }
 
     private mutating func regionEntered(_ roles: [RegionRole], at: Date, _ effects: inout [RecorderEffect]) {
-        if state.trip == nil { startTripFromFirstStop(roles, at: at, &effects) }
+        if state.trip == nil {
+            startTripFromFirstStop(roles, at: at, &effects)
+        } else {
+            switchToAlternative(boardingAt: roles, at: at, &effects)
+        }
         guard let trip = state.trip else { return }
         let route = trip.route
         let relevant = roles.filter { $0.routeId == route.id }
@@ -294,6 +316,33 @@ public struct Recorder: Sendable {
         startTrip(route, leftHomeAt: at, &effects)
         if let key = state.trip?.key {
             effects.append(.needsReview(ReviewNote(tripKey: key, legId: nil, kind: .leftHomeApproximated, at: at)))
+        }
+    }
+
+    /// 같은 곳에서 같은 방향으로 가는 활성 경로가 둘 이상이면 집을 나선 것만으로는 어느 경로인지 모른다. 우선순위가 높은
+    /// 경로로 시작해 두고, 다른 경로의 첫 승차 정류장에 들어오면 그 경로의 trip으로 바꾼다. 아직 탔음/놓쳤음이 없을
+    /// 때만 — 지나가는 길에 있는 정류장이면 다음에 들어온 정류장이 다시 고친다.
+    ///
+    /// 서버의 trip은 경로를 바꿀 수 없어 앞의 것을 지우고 새로 만든다. 새 키를 1ms 뒤로 두는 것은 되돌아온 경로가 방금
+    /// 지운 trip과 같은 키를 갖지 않게 하기 위해서다 (같으면 outbox에서 삭제와 생성이 섞인다).
+    private mutating func switchToAlternative(
+        boardingAt roles: [RegionRole], at: Date, _ effects: inout [RecorderEffect]
+    ) {
+        guard let trip = state.trip, trip.beforeFirstAnswer else { return }
+        func boardsFirstLeg(_ route: RecorderRoute) -> Bool {
+            route.transitLegs.first.map { roles.contains(.boardStop(routeId: route.id, legId: $0.legId)) } ?? false
+        }
+        guard !roles.contains(where: { $0.routeId == trip.route.id }),
+            let route = direction.prioritized(routes, at: at)
+                .first(where: { $0.isAlternative(to: trip.route) && boardsFirstLeg($0) })
+        else { return }
+        for leg in trip.legs where leg.phase == .waiting { effects.append(.dismissBoardingPrompt(legId: leg.legId)) }
+        effects.append(.discardOutbox(trip.key))
+        startTrip(route, leftHomeAt: trip.leftHomeAt.addingTimeInterval(0.001), &effects)
+        state.trip?.gpsBuffer = trip.gpsBuffer
+        // 앞 trip의 확인 알림에 달린 취소 버튼은 지워진 키를 가리킨다. 새 키로 바꿔 띄운다.
+        if route.direction != direction.usualDirection(at: trip.leftHomeAt), let key = state.trip?.key {
+            effects.append(.confirmTripStart(key, route.direction))
         }
     }
 
@@ -402,13 +451,7 @@ public struct Recorder: Sendable {
         _ effects: inout [RecorderEffect]
     ) {
         guard var trip = state.trip else { return }
-        // 기다리는 구간이 없으면(승차 정류장 진입을 놓쳤다) 아직 시작하지 않은 첫 구간에 적용한다.
-        // 타고 있는 구간이 있으면 그렇게 하지 않는다 — 같은 버튼을 두 번 누른 것이다.
-        let riding = trip.legs.contains { $0.phase == .riding }
-        guard
-            let index = trip.legs.firstIndex(where: { $0.phase == .waiting })
-                ?? (riding ? nil : trip.legs.firstIndex(where: { $0.phase == .notStarted }))
-        else { return }
+        guard let index = trip.answerableLegIndex else { return }
         var progress = trip.legs[index]
         // 지난 알림(다른 구간, 이미 끝난 시도)의 버튼이면 무시한다.
         if let legId, legId != progress.legId { return }
@@ -490,9 +533,13 @@ public struct Recorder: Sendable {
 
     private mutating func tick(_ now: Date, _ effects: inout [RecorderEffect]) {
         guard let trip = state.trip else { return }
+        let previouslyEndedAt = state.lastTripEndedAt[trip.route.id]
         if let returned = trip.returnedToOriginAt, now.timeIntervalSince(returned) >= policy.abandonAfterReturnHome {
             review(.tripAbandoned, legId: nil, at: now, &effects)
-            return endTrip(at: now, &effects)
+            endTrip(at: now, &effects)
+            // 이동하지 않았다. 남겨 두면 잠깐 나갔다 온 것만으로 그날 출발 알림이 꺼지고, 뒤이은 진짜 출발도 놓친다.
+            state.lastTripEndedAt[trip.route.id] = previouslyEndedAt
+            return
         }
         if now.timeIntervalSince(trip.leftHomeAt) >= policy.maxTripDuration {
             var closing = trip

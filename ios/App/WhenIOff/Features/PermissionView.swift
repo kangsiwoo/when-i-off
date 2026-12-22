@@ -90,6 +90,7 @@ struct PermissionView: View {
         case .authorized, .provisional, .ephemeral: return "허용"
         case .denied: return "거부됨"
         case .notDetermined: return "아직 묻지 않음"
+        case nil: return "확인 중"
         @unknown default: return "알 수 없음"
         }
     }

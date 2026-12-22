@@ -94,13 +94,56 @@ struct DepartureAlertPlannerTests {
         #expect(DepartureAlertPlanner.percent(-0.1) == 0)
     }
 
-    /// 목표 120분 전부터 15분마다, 출발 시각이 지나면 다음 앱 실행까지 조회하지 않는다.
+    /// 같은 아침에 두 경로가 울리면 어느 경로인지 알아야 한다.
+    @Test func bodyNamesTheRouteWhenAsked() throws {
+        let alert = try #require(
+            planner.plan(
+                advice: advice(), pending: nil, delivered: [], alreadyLeft: false, isColdStart: false,
+                routeName: "버스 출근", now: kst(6, 0)
+            ).schedule)
+        #expect(alert.body == "버스 출근 · 08:00 출발 권장 · 09:00 도착 목표")
+        #expect(DepartureAlertPlanner.needsRouteName(1, in: Sample.routes + [Sample.toWorkByBus]))
+        #expect(!DepartureAlertPlanner.needsRouteName(1, in: Sample.routes))
+    }
+
+    @Test func orphansAreAlertsOfInactiveRoutes() {
+        let ids = ["wio.departure.1.2026-09-28", "wio.departure.12.2026-09-28"]
+        #expect(DepartureAlertPlanner.orphans(ids, routes: Sample.routes) == ["wio.departure.12.2026-09-28"])
+    }
+
+    /// 나서면 그날 남은 알림을 지운다 — 대안 경로의 것도. 이미 울린 것, 다른 방향, 다음 날 것은 그대로.
+    @Test func leavingCancelsTheRestOfTodaysAlerts() {
+        let scheduled = [
+            "wio.departure.1.2026-09-28": kst(7, 55), "wio.departure.3.2026-09-28": kst(8, 10),
+            "wio.departure.2.2026-09-28": kst(18, 0), "wio.departure.1.2026-09-29": kst(31, 55),
+        ]
+        let routes = Sample.routes + [Sample.toWorkByBus]
+        #expect(
+            DepartureAlertPlanner.alertsToCancel(
+                leaving: Sample.toWork, at: kst(7, 40), routes: routes, scheduled: scheduled)
+                == ["wio.departure.1.2026-09-28", "wio.departure.3.2026-09-28"])
+        #expect(
+            DepartureAlertPlanner.alertsToCancel(
+                leaving: Sample.toWork, at: kst(8, 0), routes: routes, scheduled: scheduled)
+                == ["wio.departure.3.2026-09-28"])
+    }
+
+    /// 목표 120분 전부터 15분마다, 출발 시각이 지나면 다음 날 창으로.
     @Test func refreshSchedule() {
         #expect(planner.nextRefreshAt(advice: advice(), now: kst(5, 0)) == kst(7, 0))
         #expect(planner.nextRefreshAt(advice: advice(), now: kst(7, 10)) == kst(7, 25))
         #expect(planner.nextRefreshAt(advice: advice(), now: kst(7, 50)) == kst(8, 0))
-        #expect(planner.nextRefreshAt(advice: advice(), now: kst(8, 0)) == nil)
-        #expect(planner.nextRefreshAt(advice: nil, now: kst(5, 0)) == nil)
+        #expect(planner.nextRefreshAt(advice: advice(), now: kst(8, 0)) == kst(31, 0))
+        #expect(planner.nextRefreshAt(advice: advice(), now: kst(19, 0)) == kst(31, 0))
+        #expect(planner.nextRefreshAt(advice: nil, now: kst(5, 0)) == kst(6, 0))
+    }
+
+    /// 다음 날 창에 들어왔는데 서버가 아직 새로 계산하지 않았다(`latest`는 어제 것). 하루를 건너뛰지 않고 계속 본다.
+    @Test func staleRecommendationKeepsPollingInsideTodaysWindow() {
+        #expect(planner.nextRefreshAt(advice: advice(), now: kst(31, 0)) == kst(31, 15))
+        #expect(planner.nextRefreshAt(advice: advice(), now: kst(31, 50)) == kst(32, 0))
+        // 주말처럼 추천이 없는 날은 그날 출발 시각이 지나면 또 다음 날로 넘어간다.
+        #expect(planner.nextRefreshAt(advice: advice(), now: kst(32, 0)) == kst(55, 0))
     }
 }
 
@@ -180,9 +223,10 @@ struct AlreadyLeftTests {
         routeId: 1, recommendedLeaveHomeAt: kst(8, 0), targetArrivalAt: kst(9, 0), catchProbability: 0.9,
         modelVersion: "v2")
 
-    func serverTrip(routeId: Int64, tripDate: String) throws -> CommuteTrip {
+    func serverTrip(routeId: Int64, tripDate: String, arrived: Bool = true) throws -> CommuteTrip {
+        let arrival = arrived ? #""arrivedDestinationAt":"2026-09-27T23:50:00Z","# : ""
         let json = """
-            {"id":31,"routeId":\(routeId),"tripDate":"\(tripDate)","createdAt":"2026-09-27T22:31:06Z",
+            {"id":31,"routeId":\(routeId),"tripDate":"\(tripDate)","createdAt":"2026-09-27T22:31:06Z",\(arrival)
              "boardingAttempts":[]}
             """
         let decoder = JSONDecoder()
@@ -197,26 +241,49 @@ struct AlreadyLeftTests {
         let otherRoute = try serverTrip(routeId: 2, tripDate: "2026-09-28")
         #expect(
             !DepartureAlertPlanner.alreadyLeft(
-                for: advice, serverTrips: [yesterday, otherRoute], recorder: RecorderState()))
+                for: advice, routes: Sample.routes, serverTrips: [yesterday, otherRoute], recorder: RecorderState()))
     }
 
     @Test func serverAlreadyHasTheTrip() throws {
         let today = try serverTrip(routeId: 1, tripDate: "2026-09-28")
-        #expect(DepartureAlertPlanner.alreadyLeft(for: advice, serverTrips: [today], recorder: RecorderState()))
+        #expect(
+            DepartureAlertPlanner.alreadyLeft(
+                for: advice, routes: Sample.routes, serverTrips: [today], recorder: RecorderState()))
+    }
+
+    /// 나갔다가 돌아와 접은 기록은 서버에 `leftHomeAt`만 남는다. 그것으로 그날 알림을 끄지 않는다.
+    @Test func abandonedServerTripDoesNotCount() throws {
+        let abandoned = try serverTrip(routeId: 1, tripDate: "2026-09-28", arrived: false)
+        #expect(
+            !DepartureAlertPlanner.alreadyLeft(
+                for: advice, routes: Sample.routes, serverTrips: [abandoned], recorder: RecorderState()))
+    }
+
+    /// 같은 집에서 다른 출근 경로로 이미 나섰다.
+    @Test func leavingByAnAlternativeRouteCounts() throws {
+        let other = try serverTrip(routeId: 3, tripDate: "2026-09-28")
+        #expect(
+            DepartureAlertPlanner.alreadyLeft(
+                for: advice, routes: Sample.routes + [Sample.toWorkByBus], serverTrips: [other],
+                recorder: RecorderState()))
     }
 
     /// 지하에서 나서 trip 생성이 아직 outbox에만 있어도 이미 나선 것이다.
     @Test func localTripInProgressCounts() {
         var recorder = Sample.recorder(at: kst(7, 0))
         _ = recorder.handle(.regionExited(Sample.homeRegion, at: kst(7, 30)))
-        #expect(DepartureAlertPlanner.alreadyLeft(for: advice, serverTrips: [], recorder: recorder.state))
+        #expect(
+            DepartureAlertPlanner.alreadyLeft(
+                for: advice, routes: Sample.routes, serverTrips: [], recorder: recorder.state))
     }
 
     @Test func localTripEndedThatDayCounts() {
         var state = RecorderState()
         state.lastTripEndedAt[1] = kst(7, 40)
-        #expect(DepartureAlertPlanner.alreadyLeft(for: advice, serverTrips: [], recorder: state))
+        #expect(
+            DepartureAlertPlanner.alreadyLeft(for: advice, routes: Sample.routes, serverTrips: [], recorder: state))
         state.lastTripEndedAt[1] = kst(-5, 0)  // 전날 KST 19:00
-        #expect(!DepartureAlertPlanner.alreadyLeft(for: advice, serverTrips: [], recorder: state))
+        #expect(
+            !DepartureAlertPlanner.alreadyLeft(for: advice, routes: Sample.routes, serverTrips: [], recorder: state))
     }
 }
