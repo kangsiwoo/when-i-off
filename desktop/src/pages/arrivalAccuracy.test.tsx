@@ -101,10 +101,10 @@ describe("arrival accuracy panel (#118)", () => {
       "row",
     );
     expect(rows).toHaveLength(3); // header + 2
-    expect(rows[1]).toHaveTextContent("도착 0~2분 전평균 10초 일찍 옴±25초4대 신뢰도 낮음");
+    expect(rows[1]).toHaveTextContent("0~2분 전10초 일찍±25초4대 신뢰도 낮음");
     expect(rows[1]).toHaveClass("low-sample");
     // 기준(5대)에 딱 맞으면 낮음이 아니다.
-    expect(rows[2]).toHaveTextContent("도착 10~15분 전평균 1분 늦게 옴±2분5대");
+    expect(rows[2]).toHaveTextContent("10~15분 전1분 늦게±2분5대");
     expect(rows[2]).not.toHaveClass("low-sample");
     expect(within(rows[2]!).queryByText("신뢰도 낮음")).toBeNull();
 
