@@ -1,0 +1,14 @@
+[Unit]
+Description=when-i-off web (desktop static files + /api proxy, loopback only)
+StartLimitIntervalSec=0
+
+[Service]
+Environment=WIO_WEB_ROOT=%h/when-i-off/current/web XDG_DATA_HOME=%h/when-i-off/run/caddy XDG_CONFIG_HOME=%h/when-i-off/run/caddy
+ExecStart=%h/when-i-off/bin/caddy run --config %h/when-i-off/current/ops/homeserver/Caddyfile --adapter caddyfile
+Restart=always
+RestartSec=5
+MemoryMax=256M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

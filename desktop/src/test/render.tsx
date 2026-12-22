@@ -26,5 +26,5 @@ export function renderApp(path: string, handler: Handler) {
     baseUrl: BASE,
   });
   render(<App context={context} />);
-  return { fetch, router: context.router };
+  return { fetch, router: context.router, queryClient: context.queryClient };
 }

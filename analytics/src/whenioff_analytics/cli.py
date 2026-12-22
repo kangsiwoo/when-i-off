@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, NoReturn
 
 import typer
 
 from whenioff_analytics import defaults
-from whenioff_analytics.daytype import KST, UTC, kst_date_of
+from whenioff_analytics.daytype import KST, UTC, kst_date_of, kst_wall_clock_to_instant
+from whenioff_analytics.io.arrivals import StopKey, load_polls, save_inferred_arrivals
 from whenioff_analytics.io.calibration import (
     load_attempt_samples,
     load_walk_samples,
+    save_lead_time_calibrations,
     save_prediction_calibrations,
     save_travel_time_calibrations,
     save_walking_profiles,
@@ -27,6 +29,8 @@ from whenioff_analytics.io.evaluation import (
 )
 from whenioff_analytics.io.routes import RouteNotFoundError, load_active_route_targets
 from whenioff_analytics.io.walking import UpsertCounts, load_trip_events, save_walking_segments
+from whenioff_analytics.model.arrivals import InferredArrival, NoArrival, Poll, infer_arrivals
+from whenioff_analytics.model.backtest import Comparison, Score, by_band, by_day, compare, leave_one_day_out
 from whenioff_analytics.model.calibration import (
     prediction_calibrations,
     travel_time_calibrations,
@@ -38,6 +42,7 @@ from whenioff_analytics.model.evaluation import (
     latest_recommendations,
     summarize,
 )
+from whenioff_analytics.model.lead_time import LeadSample, lead_samples, lead_time_calibrations
 from whenioff_analytics.model.lookup import Provenance, Resolved
 from whenioff_analytics.model.recommend import NoFeasibleVehicleError, WalkLeg
 from whenioff_analytics.model.targets import Skipped, plan_targets
@@ -45,6 +50,7 @@ from whenioff_analytics.model.walking import SkippedSegment, WalkingSegment, der
 from whenioff_analytics.service import (
     IncompleteLegError,
     NoCandidateVehiclesError,
+    RealtimeVehicleOutOfReachError,
     RecommendationResult,
     compute_recommendation,
     store,
@@ -94,7 +100,7 @@ def recommend(
         str | None,
         typer.Option(
             "--now",
-            help="창 판정·기본 날짜의 '지금' (ISO-8601, 타임존 없으면 KST). 테스트·backfill용",
+            help="창 판정·기본 날짜·실시간 조회의 '지금' (ISO-8601, 타임존 없으면 KST). 테스트·backfill용",
         ),
     ] = None,
     probability: Annotated[
@@ -141,7 +147,13 @@ def recommend(
     typer.echo(f"departure_recommendations id={row_id} ({outcome})")
 
 
-RECOMMEND_ERRORS = (NoFeasibleVehicleError, NoCandidateVehiclesError, IncompleteLegError, RouteNotFoundError)
+RECOMMEND_ERRORS = (
+    NoFeasibleVehicleError,
+    NoCandidateVehiclesError,
+    RealtimeVehicleOutOfReachError,
+    IncompleteLegError,
+    RouteNotFoundError,
+)
 """경로 하나의 계산이 실패한 것. 일괄 모드에서는 그 경로만 실패로 세고 다음 경로로 간다."""
 
 
@@ -175,7 +187,7 @@ def _recommend_all(
             try:
                 with conn.transaction():
                     result = compute_recommendation(
-                        conn, plan.route.route_id, plan.target_arrival_at, probability, lookback_hours
+                        conn, plan.route.route_id, plan.target_arrival_at, probability, lookback_hours, now
                     )
                     _report(result)
                     if dry_run:
@@ -306,12 +318,70 @@ def derive_walking_segments_command(
     typer.echo(f"walking_segments: {_counts(counts)}")
 
 
+TRACK_LOOKBACK = timedelta(hours=2)
+"""`--from` 앞쪽을 더 읽는 폭. 자정에 이미 보이던 차의 첫 관측까지 이어야 전체로 돌린 결과와 같다 (한 차가
+목록에 보이는 시간은 길어야 40분 남짓)."""
+
+
+@app.command("derive-arrivals")
+def derive_arrivals_command(
+    date_from: Annotated[
+        str | None,
+        typer.Option(
+            "--from", help="이 날짜(KST) 0시 이후에 마지막으로 보인 차부터 (YYYY-MM-DD). 없으면 전체"
+        ),
+    ] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="계산만 하고 DB에 쓰지 않는다")] = False,
+) -> None:
+    """폴링 기록에서 차마다 도착 시각을 추정해 `transit_inferred_arrivals`에 upsert한다 (#117)."""
+    start = _parse_date(date_from, "--from")
+    since = None if start is None else kst_wall_clock_to_instant(start, time(0, 0))
+
+    with connect() as conn:
+        polls = load_polls(conn, None if since is None else since - TRACK_LOOKBACK)
+        arrivals, skipped = _infer_all(polls)
+        if since is not None:
+            arrivals = {k: [a for a in found if a.last_seen_at >= since] for k, found in arrivals.items()}
+        window = f"from {start}" if start else "all"
+        typer.echo(f"polls {sum(map(len, polls.values()))}, line-stop pairs {len(polls)} ({window})")
+        typer.echo(f"  arrivals {sum(map(len, arrivals.values()))}")
+        typer.echo(f"  not used {skipped.total()}{_breakdown(skipped.elements())}")
+        if dry_run:
+            conn.rollback()
+            typer.echo("dry-run: nothing written")
+            return
+        counts = save_inferred_arrivals(conn, since, arrivals)
+    typer.echo(f"transit_inferred_arrivals: {_counts(counts)}")
+
+
+def _infer_all(
+    polls: dict[StopKey, list[Poll]],
+) -> tuple[dict[StopKey, list[InferredArrival]], Counter[NoArrival]]:
+    arrivals: dict[StopKey, list[InferredArrival]] = {}
+    skipped: Counter[NoArrival] = Counter()
+    for key, found in polls.items():
+        arrivals[key], reasons = infer_arrivals(found)
+        skipped += reasons
+    return arrivals, skipped
+
+
+def _lead_samples(arrivals: dict[StopKey, list[InferredArrival]]) -> list[LeadSample]:
+    return [
+        sample
+        for (line_id, stop_id), found in arrivals.items()
+        for sample in lead_samples(line_id, stop_id, found)
+    ]
+
+
 @app.command()
 def calibrate(
     dry_run: Annotated[bool, typer.Option("--dry-run", help="계산만 하고 DB에 쓰지 않는다")] = False,
 ) -> None:
-    """도보 실측·탑승 시도 전체로 세 보정 테이블을 다시 계산해 upsert한다 (ALGORITHM 5절)."""
+    """도보 실측·탑승 시도·폴링 기록 전체로 네 보정 테이블을 다시 계산해 upsert한다 (ALGORITHM 5절)."""
     with connect() as conn:
+        # 추정 도착 테이블에는 어느 관측이 그 차의 것인지가 없다. 관측마다의 오차가 필요해 원본을 다시 잇는다.
+        arrivals, _ = _infer_all(load_polls(conn))
+        lead_times = lead_time_calibrations(_lead_samples(arrivals))
         walks = load_walk_samples(conn)
         attempts = load_attempt_samples(conn)
         profiles, walk_skipped = walking_profiles(walks)
@@ -333,6 +403,10 @@ def calibrate(
             f"transit_travel_time_calibration: groups {len(travel_times)}, "
             f"skipped {travel_skipped.total()}{_breakdown(travel_skipped.elements())}"
         )
+        typer.echo(
+            f"transit_lead_time_calibration: groups {len(lead_times)}, "
+            f"inferred arrivals {sum(map(len, arrivals.values()))}"
+        )
         if dry_run:
             conn.rollback()
             typer.echo("dry-run: nothing written")
@@ -341,6 +415,7 @@ def calibrate(
             ("user_walking_profile", save_walking_profiles(conn, profiles)),
             ("transit_prediction_calibration", save_prediction_calibrations(conn, predictions)),
             ("transit_travel_time_calibration", save_travel_time_calibrations(conn, travel_times)),
+            ("transit_lead_time_calibration", save_lead_time_calibrations(conn, lead_times)),
         ]
     for table, counts in results:
         typer.echo(f"{table}: {_counts(counts)}")
@@ -383,6 +458,61 @@ def evaluate(
             return
         counts = save_evaluations(conn, start, end, evaluations)
     typer.echo(f"recommendation_evaluations: {_counts(counts)}")
+
+
+@app.command()
+def backtest(
+    probability: Annotated[
+        float, typer.Option("--probability", "-p", help="recommend의 구간별 목표 성공확률")
+    ] = defaults.DEFAULT_PROBABILITY,
+) -> None:
+    """쌓인 폴링 기록으로 v2(bias 0, σ 90초)와 v3를 하루씩 빼고 배우며 비교한다 (#117). DB에 쓰지 않는다."""
+    if not 0.5 < probability < 1.0:
+        _usage("--probability must be in (0.5, 1)")
+    with connect() as conn:
+        arrivals, _ = _infer_all(load_polls(conn))
+        conn.rollback()
+    scored = leave_one_day_out(_lead_samples(arrivals))
+    if not scored:
+        typer.echo("no inferred arrivals: nothing to compare")
+        return
+
+    found = [a for group in arrivals.values() for a in group]
+    days = by_day(scored)
+    typer.echo(
+        f"inferred arrivals {len(found)} on {len(days)} days, "
+        f"arrival known within ±{max((a.gone_at - a.last_seen_at).total_seconds() for a in found) / 2:.0f}s"
+    )
+    typer.echo(
+        f"p={probability}: cover = share inside the {2 * probability - 1:.0%} interval, "
+        f"early/late = pinball loss at {1 - probability:.2f}/{probability:.2f}, seconds"
+    )
+    typer.echo(f"{'':>11}{'':>19}  {'v2 (bias 0, σ 90s)':^38}  {'v3 (leave one day out)':^38}")
+    side = f"{'MAE':>6}{'cover':>7}{'width':>7}{'early':>9}{'late':>9}"
+    typer.echo(f"{'lead':>11}{'n':>5}{'learned':>8}{'mean':>6}  {side}  {side}")
+    for (start, end), group in by_band(scored):
+        typer.echo(_comparison(f"{start}-{end}s", compare(group, probability)))
+    typer.echo(_comparison("overall", compare(scored, probability)))
+    better = sum(c.v3.pinball_sec < c.v2.pinball_sec for c in (compare(g, probability) for _, g in days))
+    typer.echo(f"v3 has the lower pinball loss on {better} of {len(days)} days:")
+    for day, group in days:
+        c = compare(group, probability)
+        typer.echo(
+            f"  {day}: vehicles {c.vehicles}, pinball v2 {c.v2.pinball_sec:.1f}s, v3 {c.v3.pinball_sec:.1f}s"
+        )
+
+
+def _comparison(label: str, c: Comparison) -> str:
+    """구간 행에서 n은 차 대수다(차마다 표본 하나). overall의 n은 구간들의 표본 합이다."""
+    head = f"{label:>11}{c.samples:>5}{c.learned:>8}{c.mean_error_sec:>+6.0f}"
+    return f"{head}  {_score_columns(c.v2)}  {_score_columns(c.v3)}"
+
+
+def _score_columns(s: Score) -> str:
+    return (
+        f"{s.mae_sec:>6.0f}{s.coverage:>7.0%}{s.width_sec:>7.0f}"
+        f"{s.pinball_early_sec:>9.1f}{s.pinball_late_sec:>9.1f}"
+    )
 
 
 def _summary(summary: VersionSummary) -> str:

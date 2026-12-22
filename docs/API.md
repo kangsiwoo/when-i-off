@@ -122,7 +122,8 @@
    번호로 한 번 더
 3. 노선마다 경유 정류장에서 승차·하차를 고른다 — 구간 좌표에서 120m 안, 같은 방향(`updowncd`), 하차가 승차보다 뒤,
    미정차(통과) 정류장 제외. TAGO ID 끝이 ODsay 지역 ID와 같으면(경기 `GGB` + 지역 ID) 500m까지 받는다.
-   ID가 맞는 쪽 → 정류장 수가 적은 쪽 → 거리 합이 작은 쪽
+   승차·하차 중 ID가 맞은 수가 많은 쌍 → 정류장 수가 가장 적은 쌍과 그 이웃(승차·하차가 각각 한 정류장까지 다른 쌍) →
+   그중 거리 합이 가장 작은 쌍
 4. 고른 노선 **하나만** 노선·경유 정류장을 저장(관리 동기화와 같은 upsert)하고, 그 구간의 노선·승차·하차를 바꾼다.
    플래너 노선·정류장 행은 지우지 않는다(다른 경로가 쓸 수 있다)
 
@@ -139,6 +140,8 @@
   서울, #90), `ROUTE_NOT_FOUND`, `STOPS_NOT_MATCHED`. 못 이은 구간은 그대로 둔다
 - 몇 번을 불러도 결과가 같다(이은 구간은 `ALREADY_LINKED`). 구간마다 따로 저장해서 한 구간이 실패해도 앞 구간은 남는다
 - TAGO·카카오 오류는 `502`(`tagoResultCode`/`kakaoErrorCode`), 키 미설정은 `503`. 남의 경로·없는 경로는 `404`
+- 외부에서 찾는 동안 그 구간의 노선·승차·하차가 바뀌었거나 구간이 지워졌으면 `409` — 그 구간은 건드리지 않고 TAGO 노선도
+  저장하지 않는다. 앞에서 이은 구간은 남아 있으니 경로를 확인하고 다시 부르면 된다
 
 ### 신호 주기 (#78)
 실시간 신호가 없는 교차로(지금은 전부, #30)의 보행 대기는 주기 모델 `E[W] = R²/(2C)`로 계산한다
@@ -247,7 +250,7 @@ trip 응답(`POST`·`PATCH`·`GET /commute-trips`)은 선택 필드 `recommendat
 ```json
 { "id": 31, "routeId": 7, "tripDate": "2026-09-21", "leftHomeAt": "2026-09-20T22:27:10Z", "...": "...",
   "recommendation": { "recommendedLeaveHomeAt": "2026-09-20T22:24:00Z", "targetArrivalAt": "2026-09-21T00:00:00Z",
-                      "catchProbability": 0.91, "bufferSeconds": 660, "modelVersion": "v2",
+                      "catchProbability": 0.91, "bufferSeconds": 660, "modelVersion": "v3",
                       "computedAt": "2026-09-20T21:00:00Z" } }
 ```
 
@@ -398,7 +401,7 @@ Analytics 내부 API(`analytics-service:/internal/recommend`)에 위임하는 �
   "targetArrivalAt": "2026-09-21T00:00:00Z",
   "catchProbability": 0.91,
   "bufferSeconds": 660,
-  "modelVersion": "v2",
+  "modelVersion": "v3",
   "computedAt": "2026-09-20T21:00:00Z",
   "minTransitSampleCount": 7
 }
@@ -675,6 +678,7 @@ transit_line_id,transit_stop_id,day_type,direction_code,scheduled_time
 | 상태 | Method | Path | 설명 |
 |---|---|---|---|
 | ✔ | GET | `/commute-routes/{id}/calibration` | 경로의 구간별 보정값(도보 속도·예측 오차·차내 시간)과 샘플 수 |
+| ✔ | GET | `/route-legs/{id}/arrival-accuracy` | TRANSIT 구간의 도착 수집 상태, 최근 도착, 남은 시간별 예측 오차 (#118) |
 
 샘플 수가 적으면 "아직 데이터가 부족해서 추천 신뢰도가 낮다"는 걸 UI에서 보여주기 위함.
 처음 계약은 구간·노선마다 따로 부르는 두 개(`/route-legs/{id}/walking-profile`,
@@ -719,3 +723,48 @@ transit_line_id,transit_stop_id,day_type,direction_code,scheduled_time
 - `biasSec`은 실제 − 예측(초, 양수면 늦게 옴). `meanSec`은 승차역 출발 → 하차역 도착(초)
 - **밴드 표기**: KST 벽시계 30분 `[timeBandStart, timeBandEnd)`를 `"HH:mm"` 문자열로 준다. 마지막 밴드의 끝은
   DB에 `23:59:59.999999`(`TIME`은 24:00을 못 담는다, analytics `LAST_BAND_END`)로 있지만 응답에서는 `"24:00"`이다
+
+### 도착 수집과 예측 정확도 (#118)
+
+`GET /route-legs/{id}/arrival-accuracy`
+
+버스 도착을 실제로 모으고 있는지, 도착 몇 분 전에 본 예측이 얼마나 틀렸는지를 구간 하나씩 본다. 키는 구간의
+(노선, 승차 정류장)이라 같은 정류장에서 같은 버스를 타는 구간은 같은 값을 준다. 조회 기록(`transit_arrival_polls`)은
+폴러가, 추정 도착(`transit_inferred_arrivals`)과 보정(`transit_lead_time_calibration`)은 analytics가 쓰고 이 API는
+**읽기만** 한다.
+
+```json
+{
+  "routeLegId": 2,
+  "generatedAt": "2026-10-01T00:00:00Z",
+  "realtime": true,
+  "pollingIdle": false,
+  "lastPolledAt": "2026-09-30T23:57:00Z",
+  "lastPollVehicleCount": 2,
+  "pollsLast24h": 180,
+  "recentArrivals": [
+    { "arrivedAt": "2026-09-30T23:41:30Z", "lastSeenAt": "2026-09-30T23:41:00Z", "goneAt": "2026-09-30T23:42:00Z" }
+  ],
+  "leadTimeRows": [
+    { "leadStartSec": 600, "leadEndSec": 900, "biasSec": 60, "stddevSec": 120, "sampleCount": 12,
+      "updatedAt": "2026-09-30T18:00:00Z" }
+  ]
+}
+```
+
+- 구간이 없거나 내 경로의 구간이 아니면 `404`(둘을 구분하지 않는다), WALK 구간이면 `400`. 기록이 없는 것은 오류가
+  아니다 — 빈 배열과 `pollsLast24h: 0`으로 온다
+- `realtime`은 폴러가 조회할 수 있는 구간인가다: 버스이고 노선에 실시간 API가 있으며 노선·승차 정류장의 외부 ID가 있고
+  그 노선이 승차 정류장에 선다(`transit_line_stops`).
+  `true`여도 폴링이 꺼져 있거나 경로가 비활성이면 쌓이지 않는다
+- `lastPolledAt`·`lastPollVehicleCount`는 마지막으로 **성공한** 조회다. 실패한 조회는 기록이 없다. 한 번도 없으면 두
+  키가 빠진다. `0`대는 "조회는 됐는데 오는 차가 없었다"는 뜻이다
+- 폴링은 정해진 시간대에만 돌아서 `lastPolledAt`이 몇 시간 전인 것은 정상일 수 있다. `pollingIdle`은 폴링이 켜져 있고
+  지금이 시간대 밖(시간대가 열린 뒤 조회 간격 두 번까지 포함)이면 `true`다. `false`인데 조회가 끊겼으면 멈춘 것이다 —
+  꺼진 폴링도 `false`다. 화면은 이것과 `generatedAt`과의 차이, `pollsLast24h`로 상태를 고른다
+  (desktop `src/calibration/accuracy.ts`)
+- `recentArrivals`는 새것부터 최대 20대다. TAGO가 차량 번호를 주지 않아, 차가 조회 목록에서 사라진 때로 추정한다 —
+  실제 도착은 `lastSeenAt`과 `goneAt` 사이이고 `arrivedAt`은 그 가운데 값이다
+- `leadTimeRows`는 예측을 본 때부터 도착까지 남은 시간 `[leadStartSec, leadEndSec)`별 오차이고 도착에 가까운 구간부터다.
+  `biasSec`은 실제 − 예측(초, 양수면 늦게 옴), `sampleCount`는 관측 수가 아니라 **차 대수**다. 신뢰 기준은 위
+  `calibration` 응답의 `minSamples`를 같이 쓴다

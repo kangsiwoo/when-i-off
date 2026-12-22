@@ -31,9 +31,11 @@ class RouteTarget:
     name: str
     arrival_time: time | None
     day_types: frozenset[DayType]
+    has_legs: bool = True
 
 
 class SkipReason(StrEnum):
+    NO_LEGS = "no_legs"
     NO_TARGET_TIME = "no_target_time"
     DAY_TYPE_EXCLUDED = "day_type_excluded"
     OUTSIDE_WINDOW = "outside_window"
@@ -97,6 +99,9 @@ def _plan_one(
     only_in_window: bool,
     holidays: frozenset[date] | None,
 ) -> Planned | Skipped:
+    # 이름만 만들고 구간을 아직 안 넣은 경로다. 실패로 세면 10분마다 도는 배치가 계속 실패로 남는다.
+    if not route.has_legs:
+        return Skipped(route, SkipReason.NO_LEGS, "commute route has no legs")
     if route.arrival_time is None:
         return Skipped(route, SkipReason.NO_TARGET_TIME, "no default target arrival time")
     candidates = [

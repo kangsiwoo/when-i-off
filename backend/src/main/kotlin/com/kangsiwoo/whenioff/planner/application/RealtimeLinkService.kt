@@ -1,5 +1,6 @@
 package com.kangsiwoo.whenioff.planner.application
 
+import com.kangsiwoo.whenioff.common.api.ConflictException
 import com.kangsiwoo.whenioff.common.geo.LatLng
 import com.kangsiwoo.whenioff.external.tago.bus.TagoCity
 import com.kangsiwoo.whenioff.external.tago.bus.TagoRoute
@@ -36,6 +37,7 @@ private val log = KotlinLogging.logger {}
  *
  * 외부 호출은 트랜잭션 밖에서 하고, 구간 하나를 바꿀 때만 짧게 트랜잭션을 연다. 중간에 TAGO가 실패하면 앞 구간은 이미
  * 바뀐 채로 오류가 난다 — 다시 부르면 바뀐 구간은 [RealtimeLinkStatus.ALREADY_LINKED]로 건너뛰므로 그대로 이어진다.
+ * 찾는 사이 구간의 노선·승차·하차가 바뀌었거나 구간이 지워졌으면 건드리지 않고 409다(노선·정류장도 저장하지 않는다).
  * 예전 플래너 노선·정류장 행은 지우지 않는다(다른 경로가 쓸 수 있다).
  */
 @Service
@@ -149,13 +151,20 @@ class RealtimeLinkService(
         city: TagoCity,
         chosen: Chosen,
     ): RealtimeLinkLegResponse {
-        tagoSync.saveRoutes(city.cityCode, chosen.route.routeNo, mapOf(chosen.route to chosen.stops))
         val match = chosen.match
         transactionTemplate.executeWithoutResult {
+            // 외부 호출이 도는 몇 초~몇십 초 사이에 구간을 고치거나 지웠을 수 있다. 그 편집을 덮어쓰지 않는다.
+            val fresh = legRepository.findByIdForUpdate(leg.id!!)
+            if (fresh == null || !sameTransit(fresh, leg)) {
+                throw ConflictException(
+                    "TAGO에서 찾는 동안 ${leg.transitLine!!.name}번 구간이 바뀌었거나 지워져 연결하지 않았습니다. " +
+                        "경로를 확인하고 다시 연결해 주세요",
+                )
+            }
+            tagoSync.saveRoutes(city.cityCode, chosen.route.routeNo, mapOf(chosen.route to chosen.stops))
             val line =
                 lineRepository.findByModeAndStdgCdAndExternalId(TransitMode.BUS, city.cityCode, chosen.route.routeId)
                     ?: error("TAGO line ${city.cityCode}/${chosen.route.routeId} was not saved")
-            val fresh = legRepository.findById(leg.id!!).orElseThrow()
             fresh.transitLine = line
             fresh.boardStop = savedStop(city, match.board.nodeId)
             fresh.alightStop = savedStop(city, match.alight.nodeId)
@@ -182,6 +191,14 @@ class RealtimeLinkService(
                 ),
         )
     }
+
+    private fun sameTransit(
+        a: RouteLeg,
+        b: RouteLeg,
+    ): Boolean =
+        a.transitLine?.id == b.transitLine?.id &&
+            a.boardStop?.id == b.boardStop?.id &&
+            a.alightStop?.id == b.alightStop?.id
 
     private fun savedStop(
         city: TagoCity,

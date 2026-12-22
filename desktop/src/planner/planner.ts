@@ -1,6 +1,10 @@
 import { ApiError, type Place, type RouteCandidate, type RouteLegDraft } from "../api/client";
 import { formatDistance, formatDuration, modeLabel } from "../format";
 
+/** backend `PlannerNamespaces.isPlannerBus`와 같다 — 플래너가 만든(TAGO에 없는) 버스 노선·정류장의 `stdgCd`. */
+export const isPlannerBus = (stdgCd: string | null | undefined): boolean =>
+  stdgCd != null && /^ODSAY(-P\d{1,4})?$/.test(stdgCd);
+
 /** 주소 검색 결과 한 줄의 보조 설명: 도로명 → 지번 순, 장소면 카테고리 끝 단계를 붙인다. */
 export function placeDetail(place: Place): string {
   const address = place.roadAddress ?? place.address ?? "";

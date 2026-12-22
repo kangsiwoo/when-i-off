@@ -1,0 +1,9 @@
+[Unit]
+Description=when-i-off departure recommendations (every 10 minutes)
+
+[Timer]
+OnCalendar=*:0/10
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

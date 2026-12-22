@@ -5,6 +5,7 @@ import com.kangsiwoo.whenioff.common.auth.DefaultUser
 import com.kangsiwoo.whenioff.common.config.WioProperties
 import com.kangsiwoo.whenioff.external.klid.KlidNoDataRegistry
 import com.kangsiwoo.whenioff.external.tago.TagoException
+import com.kangsiwoo.whenioff.external.tago.bus.TagoArrivalApi
 import com.kangsiwoo.whenioff.external.tago.bus.TagoRouteStop
 import com.kangsiwoo.whenioff.polling.PollingCycleService
 import com.kangsiwoo.whenioff.route.domain.CommuteDirection
@@ -21,6 +22,7 @@ import com.kangsiwoo.whenioff.signal.domain.TrafficSignal
 import com.kangsiwoo.whenioff.signal.domain.TrafficSignalRepository
 import com.kangsiwoo.whenioff.signal.domain.TrafficSignalStateRepository
 import com.kangsiwoo.whenioff.support.Fixtures
+import com.kangsiwoo.whenioff.support.MutableClock
 import com.kangsiwoo.whenioff.support.PublicDataFixtureDispatcher
 import com.kangsiwoo.whenioff.transit.application.LegDirectionResolver
 import com.kangsiwoo.whenioff.transit.application.TagoArrivalPredictionProvider
@@ -51,6 +53,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import org.springframework.transaction.annotation.Transactional
+import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -71,6 +74,8 @@ class IngestionIT {
     @MockitoSpyBean lateinit var signalIngest: SignalStateIngestService
 
     @MockitoSpyBean lateinit var arrivalProvider: TagoArrivalPredictionProvider
+
+    @Autowired lateinit var arrivalApi: TagoArrivalApi
 
     @Autowired lateinit var directionResolver: LegDirectionResolver
 
@@ -211,6 +216,36 @@ class IngestionIT {
         assertEquals(boardStop.id, poll.stop.id)
         assertEquals(2, poll.vehicleCount)
         assertEquals(TagoArrivalPredictionProvider.SOURCE, poll.source)
+    }
+
+    @Test
+    fun `observedAt is when the response arrived, not when the first try started`() {
+        masterSync.syncBusRoute(HWASEONG, ROUTE_NO)
+        val line = line(ROUTE_ID)
+        val boardStop = stop(BOARD_NODE)
+        val startedAt = Instant.parse("2026-09-21T00:00:00Z")
+        val clock = MutableClock(startedAt)
+        val provider = TagoArrivalPredictionProvider(arrivalApi, arrivalRepository, pollRepository, clock)
+        // 첫 시도가 40초를 쓰고 실패한 뒤 재시도가 성공한다
+        var tries = 0
+        dispatcher.responses[ARRIVAL_OP] = {
+            if (++tries == 1) {
+                clock.advance(Duration.ofSeconds(40))
+                MockResponse().setResponseCode(500).setBody("Internal Server Error")
+            } else {
+                Fixtures.json("tago/getSttnAcctoSpcifyRouteBusArvlPrearngeInfoList_ok.json")
+            }
+        }
+
+        val predictions = provider.predict(line, boardStop, "0")
+
+        val receivedAt = startedAt.plusSeconds(40)
+        assertEquals(2, tries)
+        assertEquals(setOf(receivedAt), predictions.map { it.observedAt }.toSet())
+        assertEquals(receivedAt.plusSeconds(5207), predictions.minOf { it.predictedArrivalAt })
+        val arrivals = arrivalRepository.findAll().filter { it.transitLine.id == line.id }
+        assertEquals(setOf(receivedAt), arrivals.map { it.observedAt }.toSet())
+        assertEquals(receivedAt, pollRepository.findAll().single { it.transitLine.id == line.id }.polledAt)
     }
 
     @Test

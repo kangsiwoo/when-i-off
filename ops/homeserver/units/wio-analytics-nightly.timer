@@ -1,0 +1,10 @@
+[Unit]
+Description=when-i-off analytics nightly (03:00 KST)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Seoul
+# 꺼져 있던 동안 놓쳤으면 켜지자마자 한 번 돈다
+Persistent=true
+
+[Install]
+WantedBy=timers.target

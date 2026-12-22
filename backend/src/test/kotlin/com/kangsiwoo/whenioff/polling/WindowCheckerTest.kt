@@ -2,6 +2,7 @@ package com.kangsiwoo.whenioff.polling
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -54,6 +55,18 @@ class WindowCheckerTest {
     @Test
     fun `no windows means always within`() {
         assertTrue(WindowChecker(emptyList()).isWithin(kst("03:00:00")))
+    }
+
+    @Test
+    fun `is idle outside the windows and until the first poll of a window can have finished`() {
+        val grace = Duration.ofMinutes(2)
+
+        assertTrue(checker.isIdle(kst("12:00:00"), grace))
+        assertTrue(checker.isIdle(kst("06:31:59"), grace))
+        assertFalse(checker.isIdle(kst("06:32:00"), grace))
+        assertFalse(checker.isIdle(kst("09:30:59"), grace))
+        assertTrue(checker.isIdle(kst("09:31:00"), grace))
+        assertFalse(WindowChecker(emptyList()).isIdle(kst("03:00:00"), grace))
     }
 
     @Test

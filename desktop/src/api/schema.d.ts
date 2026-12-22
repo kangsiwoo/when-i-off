@@ -324,6 +324,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/route-legs/{id}/arrival-accuracy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["arrivalAccuracy"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/route-legs/{id}/signal-crossings": {
     parameters: {
       query?: never;
@@ -714,6 +730,14 @@ export interface components {
       /** Format: double */
       speedMps?: number | null;
     };
+    InferredArrivalResponse: {
+      /** Format: date-time */
+      arrivedAt: string;
+      /** Format: date-time */
+      goneAt: string;
+      /** Format: date-time */
+      lastSeenAt: string;
+    };
     IntersectionSyncResponse: {
       intersections: components["schemas"]["SyncCountsResponse"];
       stdgCd: string;
@@ -723,6 +747,36 @@ export interface components {
       lat: number;
       /** Format: double */
       lng: number;
+    };
+    LeadTimeCalibrationRowResponse: {
+      /** Format: int32 */
+      biasSec: number;
+      /** Format: int32 */
+      leadEndSec: number;
+      /** Format: int32 */
+      leadStartSec: number;
+      /** Format: int32 */
+      sampleCount: number;
+      /** Format: int32 */
+      stddevSec: number;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    LegArrivalAccuracyResponse: {
+      /** Format: date-time */
+      generatedAt: string;
+      /** Format: int32 */
+      lastPollVehicleCount?: number | null;
+      /** Format: date-time */
+      lastPolledAt?: string | null;
+      leadTimeRows: components["schemas"]["LeadTimeCalibrationRowResponse"][];
+      pollingIdle: boolean;
+      /** Format: int32 */
+      pollsLast24h: number;
+      realtime: boolean;
+      recentArrivals: components["schemas"]["InferredArrivalResponse"][];
+      /** Format: int64 */
+      routeLegId: number;
     };
     LegCalibrationResponse: {
       /** Format: int64 */
@@ -1834,6 +1888,28 @@ export interface operations {
         };
         content: {
           "*/*": components["schemas"]["PlaceResponse"][];
+        };
+      };
+    };
+  };
+  arrivalAccuracy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["LegArrivalAccuracyResponse"];
         };
       };
     };

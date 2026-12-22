@@ -23,6 +23,8 @@ import {
   modeLabel,
 } from "../format";
 import { lineTone } from "../map/lineTone";
+import { ArrivalAccuracyPanel } from "./ArrivalAccuracyPanel";
+import { LowBadge } from "./LowBadge";
 import { RouteTabs } from "./RouteTabs";
 import { ErrorMessage, Loading } from "./Status";
 
@@ -95,6 +97,7 @@ function RouteCalibration({ id }: { id: number }) {
             ) : (
               <TransitLeg
                 key={leg.routeLegId}
+                routeId={id}
                 leg={leg}
                 mode={transitLines.get(leg.routeLegId)}
                 minSamples={minSamples}
@@ -104,11 +107,6 @@ function RouteCalibration({ id }: { id: number }) {
       )}
     </section>
   );
-}
-
-function LowBadge({ sampleCount, minSamples }: { sampleCount: number; minSamples: number }) {
-  if (!isLowSample(sampleCount, minSamples)) return null;
-  return <span className="badge badge-low">신뢰도 낮음</span>;
 }
 
 function WalkingFacts({ profile, minSamples }: { profile: WalkingProfile; minSamples: number }) {
@@ -169,10 +167,12 @@ function sampleNote(used: Resolved): string {
 }
 
 function TransitLeg({
+  routeId,
   leg,
   mode,
   minSamples,
 }: {
+  routeId: number;
   leg: LegCalibration;
   mode: Parameters<typeof modeLabel>[0] | undefined;
   minSamples: number;
@@ -211,6 +211,12 @@ function TransitLeg({
         label={fallbackLabel(leg.predictionRows.length, prediction)}
         text={formatSecSpread(prediction.value.mean, prediction.value.stddev, true)}
       />
+      {mode === "BUS" && (
+        <p className="muted small">
+          실시간으로 보이는 버스에는 아래 "남은 시간별 예측 오차"를 먼저 씁니다. 그 구간에 지나간
+          차가 {minSamples}대 미만이면 이 값을 씁니다.
+        </p>
+      )}
 
       <h3>차내 시간 (승차 → 하차)</h3>
       {leg.travelTimeRows.length === 0 ? (
@@ -231,6 +237,11 @@ function TransitLeg({
           label={fallbackLabel(leg.travelTimeRows.length, travel)}
           text={formatSecSpread(travel.value.mean, travel.value.stddev)}
         />
+      )}
+
+      {/* 도착을 폴링하는 것은 버스뿐이다. 지하철·GTX는 정적 시간표를 쓴다. */}
+      {mode === "BUS" && (
+        <ArrivalAccuracyPanel routeId={routeId} legId={leg.routeLegId} minSamples={minSamples} />
       )}
     </article>
   );
