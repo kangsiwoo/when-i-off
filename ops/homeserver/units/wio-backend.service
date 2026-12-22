@@ -9,6 +9,8 @@ StartLimitIntervalSec=0
 EnvironmentFile=%h/when-i-off/env
 # 루프백에만 연다. 밖에서는 wio-web(과 그 앞의 TLS 프록시)을 거친다.
 Environment=SERVER_ADDRESS=127.0.0.1 SERVER_PORT=8080
+# API 문서는 개발할 때만 쓴다
+Environment=SPRINGDOC_API_DOCS_ENABLED=false SPRINGDOC_SWAGGER_UI_ENABLED=false
 ExecStart=%h/when-i-off/java/current/bin/java -Xmx512m -XX:+ExitOnOutOfMemoryError -jar %h/when-i-off/current/backend.jar
 # JVM은 SIGTERM으로 끝나면 143을 돌려준다
 SuccessExitStatus=143
