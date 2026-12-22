@@ -1,0 +1,16 @@
+[Unit]
+Description=when-i-off PostgreSQL 16
+
+[Service]
+Type=notify
+Environment=LD_LIBRARY_PATH=%h/when-i-off/pg/current/usr/lib/x86_64-linux-gnu
+ExecStart=%h/when-i-off/pg/current/usr/lib/postgresql/16/bin/postgres -D %h/when-i-off/pg/data
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=60
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
